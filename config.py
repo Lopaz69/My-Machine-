@@ -20,6 +20,7 @@ if EN_MAC:
     # Traductor: Gemma 4B en Ollama (~1 s en la Mac); NLLB solo de respaldo
     MOTOR = "qwen"
     CARPETA_NLLB = "nllb-600m"
+    PIN_BOTON = PIN_LED = None   # sin botón: Enter en la terminal (boton.py)
 elif EN_WINDOWS:
     # El navegador manda el audio a VB-CABLE ("CABLE Input") y lo escuchamos en "CABLE Output"
     ENTRADAS = ["CABLE Output"]
@@ -31,6 +32,7 @@ elif EN_WINDOWS:
     # instalados (y una computadora rápida) se puede cambiar a "qwen".
     MOTOR = "nllb"
     CARPETA_NLLB = "nllb-1.3b" if os.path.isdir(os.path.join(CARPETA, "nllb-1.3b")) else "nllb-600m"
+    PIN_BOTON = PIN_LED = None
 else:
     # Raspberry Pi: el audio de la tele entra por un adaptador de audio USB (entrada de línea/mic)
     ENTRADAS = ["USB"]
@@ -44,6 +46,9 @@ else:
     CARPETA_NLLB = "nllb-1.3b"
     if not os.path.isdir(os.path.join(CARPETA, CARPETA_NLLB)):
         CARPETA_NLLB = "nllb-600m"   # si no se copió la carpeta grande, que al menos funcione
+    # Botón de pausa y LED (boton.py). Pines propuestos a mecatrónica: cambiar si usan otros
+    PIN_BOTON = 17    # pin físico 11; el otro lado del botón a GND (pin 9)
+    PIN_LED = 27      # pin físico 13, con resistencia de 330 Ω a GND (pin 14)
 
 # Cambia groserías e insultos por palabras suaves después de traducir (modo_ninos.py)
 MODO_NINOS = True

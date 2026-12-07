@@ -30,6 +30,8 @@ unos 2 a 3 segundos después del original. Todo corre en el equipo, sin internet
 | `modo_ninos.py` | Filtro de groserías (dos niveles, ver `config.INSULTOS_LEVES`) |
 | `instalar_pi.sh` | Instala todo en la Raspberry Pi (`--arrancar-solo` = arranque automático) |
 | `instalar_windows.bat` | Instala todo en Windows, para pruebas |
+| `empaquetar_modelos.sh` | Junta los modelos en un .zip para copiarlos a la Pi o a otra computadora |
+| `boton.py` | Botón de pausa y LED en la Pi (GPIO17 y GPIO27); Enter en la terminal en Mac o Windows |
 | `grabar.py` | Graba un capítulo para probar siempre con el mismo audio |
 | `14_comparar_traductor.py` | Compara traductores con frases reales (`frases_prueba/`) |
 | `15_medir_piezas.py` | Mide cuánto tarda cada pieza (sirve en la Pi) |
@@ -37,8 +39,10 @@ unos 2 a 3 segundos después del original. Todo corre en el equipo, sin internet
 
 ## Modelos (no vienen en el repositorio)
 
-Pesan varios GB, así que se copian aparte a la carpeta del proyecto (por ejemplo, de la Mac a
-la Pi con una memoria USB):
+Pesan varios GB, así que se copian aparte. En la Mac, `bash empaquetar_modelos.sh` junta solo
+los necesarios en `modelos_traductoranime.zip` (2.5 GB). Ese archivo se pasa por USB o por un
+link **privado** y se descomprime **dentro** de la carpeta del proyecto (en la Pi:
+`unzip modelos_traductoranime.zip`). Lo que lleva:
 
 | Carpeta o archivo | Qué es | De dónde sale |
 | --- | --- | --- |
@@ -67,7 +71,8 @@ python 8_personajes.py grabaciones/<nombre>.wav     # con una grabación
 1. Instala Python 3.12 de [python.org](https://www.python.org) y marca *Add python.exe to PATH*.
 2. Instala VB-CABLE, gratis, de [vb-audio.com/Cable](https://vb-audio.com/Cable/), y reinicia.
    Es el equivalente de BlackHole: un cable de audio virtual.
-3. Copia los modelos a la carpeta del proyecto (no están en GitHub; ver *Modelos*).
+3. Descomprime `modelos_traductoranime.zip` dentro de la carpeta del proyecto (no está en
+   GitHub; ver *Modelos*).
 4. Doble clic en `instalar_windows.bat`.
 5. Manda el audio del navegador al cable: *Configuración → Sistema → Sonido → Mezclador de
    volumen*, en tu navegador elige la salida **CABLE Input**.
@@ -89,7 +94,8 @@ journalctl -u traductor -f            # ver qué está haciendo
 ```
 
 La Pi avisa por la bocina si no encuentra el adaptador de audio o si el audio de la tele
-llega muy bajito.
+llega muy bajito. Un toque al botón de pausa detiene el doblaje y otro lo reanuda (en la Mac o
+Windows, Enter en la terminal).
 
 ## Pruebas
 

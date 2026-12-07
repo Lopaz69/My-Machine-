@@ -21,3 +21,6 @@ registros/
 *.pdf
 
 .DS_Store
+
+# Paquete de modelos (empaquetar_modelos.sh): pesa GB y no va en GitHub
+*.zip

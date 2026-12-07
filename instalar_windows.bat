@@ -38,7 +38,7 @@ if not exist nllb-1.3b\model.bin echo    Opcional: no esta nllb-1.3b, se usara N
 .venv\Scripts\python -c "import sounddevice as sd; ok = any('CABLE Output' in d['name'] for d in sd.query_devices()); print('   VB-CABLE: ' + ('OK' if ok else 'NO esta instalado (vb-audio.com/Cable)'))"
 
 if %FALTAN%==1 (
-    echo Faltan modelos: copia la carpeta de modelos a esta carpeta. No estan en GitHub.
+    echo Faltan modelos: descomprime modelos_traductoranime.zip en esta carpeta. No estan en GitHub.
     pause
     exit /b 1
 )

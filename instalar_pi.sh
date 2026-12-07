@@ -15,10 +15,15 @@ echo "📦 Paquetes del sistema..."
 $SUDO apt-get update -qq
 # python3-venv: el entorno aislado · libportaudio2: lo que usa sounddevice para el audio
 $SUDO apt-get install -y -qq python3 python3-venv python3-pip libportaudio2 > /dev/null
+# Botón de pausa y LED (boton.py): en la Pi 5 los pines van con lgpio, que no se instala bien
+# con pip; vienen como paquetes del sistema. Fuera de Raspberry Pi OS pueden no existir.
+$SUDO apt-get install -y -qq python3-gpiozero python3-lgpio > /dev/null 2>&1 \
+    || echo "   (sin paquetes de GPIO: el botón de pausa no va a funcionar en este equipo)"
 
 echo "🐍 Entorno de Python (.venv)..."
 if [ ! -x .venv/bin/python ]; then
-    python3 -m venv .venv
+    # --system-site-packages: para que el .venv vea gpiozero y lgpio del sistema
+    python3 -m venv --system-site-packages .venv
 fi
 .venv/bin/pip install -q --upgrade pip
 .venv/bin/pip install -q -r requirements.txt
@@ -46,7 +51,7 @@ print('   numpy', numpy.__version__, '| sherpa-onnx', sherpa_onnx.__version__,
 "
 
 if [ "$FALTAN" -eq 1 ]; then
-    echo "⚠️  Instalado, pero faltan modelos: copia la carpeta completa del proyecto desde la Mac."
+    echo "⚠️  Instalado, pero faltan modelos: descomprime aquí modelos_traductoranime.zip (unzip modelos_traductoranime.zip)."
     exit 1
 fi
 echo "✅ Listo. Para medir la velocidad de cada pieza:  .venv/bin/python 15_medir_piezas.py"

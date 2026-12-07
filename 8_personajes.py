@@ -14,6 +14,7 @@ import sherpa_onnx
 
 from traducir import cargar_reconocedor, cargar_voz, entender, traducir, hablar, MOTOR, contexto
 from dispositivos import elegir_salida, esperar_entrada   # Mac o Raspberry Pi: ver config.py
+import boton   # botón de pausa en la Pi, Enter en la terminal
 
 class TerminalYArchivo:
     """Todo lo que se imprime sale en la terminal Y se guarda en un archivo,
@@ -253,6 +254,20 @@ def reproductor():
         sd.wait()
 
 
+def callar():
+    """Al pausar: tira lo que faltaba por decir y corta lo que está sonando."""
+    global segundos_en_cola, fin_actual
+    with candado_fila:
+        while True:
+            try:
+                cola_reproduccion.get_nowait()
+            except queue.Empty:
+                break
+        segundos_en_cola = 0.0
+        sd.stop()
+        fin_actual = time.monotonic()
+
+
 def reproducir_en_bocinas(ruta):
     global segundos_en_cola
     # Leemos el audio ya, porque el próximo hablar() sobrescribe el mismo archivo
@@ -312,6 +327,8 @@ def main():
     traducir("こんにちは")      # "calentamos" el traductor: la 1ª traducción tarda más
     contexto.clear()           # el saludo de prueba no es parte del anime
     threading.Thread(target=reproductor, daemon=True).start()
+    como_pausar = boton.iniciar()
+    en_pausa = False
     ventana = 512
     nivel = NIVEL_OBJETIVO   # volumen más alto reciente (para el volumen automático)
     pendiente = np.zeros(0, dtype=np.float32)
@@ -345,6 +362,8 @@ def main():
         relleno = muestras del RELLENO_INICIO al principio: le sirven al reconocedor, pero NO
         a la huella de voz (con música o silencio ahí salían 32 personajes en vez de 23)."""
         nonlocal ultimo_personaje
+        if boton.pausa.is_set():
+            return   # en pausa: se sigue escuchando (para no perder el hilo), pero no se traduce
         try:
             if japones is None:
                 japones = entender(reconocedor, FRECUENCIA_MODELO, frase).strip()
@@ -420,6 +439,8 @@ def main():
         BOCINAS, NOMBRE_BOCINAS = elegir_salida()
         print(f"🔈 La voz en español sale por: {NOMBRE_BOCINAS}")
         print(f"🎧 Escuchando {nombre_entrada}... pon el anime. (Ctrl + C para salir)\n")
+    if como_pausar:
+        print(f"⏯️  Para pausar o seguir: {como_pausar}\n")
     inicio = time.monotonic()   # para mostrar en qué minuto del capítulo va cada frase
     # Volumen de lo que llega (ANTES del volumen automático), minuto por minuto
     nivel_minuto, segundos_minuto, minutos_bajito = 0.0, 0.0, 0
@@ -429,6 +450,11 @@ def main():
             hora_bloque, bloque = cola_audio.get()
             if bloque is None:
                 break   # se acabó la grabación
+            if boton.pausa.is_set() != en_pausa:   # alguien apretó el botón (o Enter)
+                en_pausa = boton.pausa.is_set()
+                if en_pausa:
+                    callar()
+                avisar("Pausa." if en_pausa else "Sigo traduciendo.")
             nivel_minuto = max(nivel_minuto, float(np.abs(bloque).max()))
             segundos_minuto += len(bloque) / FRECUENCIA_MODELO
             if segundos_minuto >= 60:

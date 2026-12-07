@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Junta en un solo .zip los modelos que necesita el traductor (no están en GitHub porque pesan
+# GB), para pasarlos por USB o por un link PRIVADO a la Raspberry Pi o a un compañero.
+#
+# Uso, en la Mac dentro de la carpeta del proyecto:   bash empaquetar_modelos.sh
+# En el otro equipo: descomprimir modelos_traductoranime.zip DENTRO de la carpeta del proyecto
+#   Pi / Linux:  unzip modelos_traductoranime.zip
+#   Windows:     clic derecho → Extraer todo… → la carpeta del proyecto
+#
+# Solo lleva lo que usa el programa hoy (~2.4 GB). Lo viejo (ReazonSpeech, Opus, el
+# SenseVoice sin comprimir) se queda fuera: son otros ~2.5 GB que nadie necesita copiar.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+SALIDA="modelos_traductoranime.zip"
+NECESARIOS=(
+    silero_vad.onnx                                                     # detector de voz
+    3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx         # huella de voz
+    sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/model.int8.onnx  # reconocedor
+    sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/tokens.txt
+    nllb-600m                                                           # traductor (y su tokenizador)
+    # Voces de Piper. Sus .onnx.json NO van: ya vienen en GitHub, y si van en los dos lados
+    # el descompresor pregunta si los reemplaza
+    es_MX-claude-high.onnx es_MX-ald-medium.onnx es_AR-daniela-high.onnx es_ES-davefx-medium.onnx
+)
+OPCIONALES=(
+    nllb-1.3b    # traductor de la Pi y Windows; sin él usan NLLB 600M
+)
+
+for m in "${NECESARIOS[@]}"; do
+    if [ ! -e "$m" ]; then echo "❌ Falta $m: sin eso el traductor no funciona"; exit 1; fi
+done
+INCLUIR=("${NECESARIOS[@]}")
+for m in "${OPCIONALES[@]}"; do
+    if [ -e "$m" ]; then INCLUIR+=("$m"); else echo "⚠️  No está $m (opcional), se queda fuera"; fi
+done
+
+rm -f "$SALIDA"
+echo "📦 Armando $SALIDA..."
+# -0 = sin comprimir: los modelos casi no se comprimen y así tarda segundos, no minutos
+zip -0 -r -q "$SALIDA" "${INCLUIR[@]}" -x '*.DS_Store'
+echo "✅ Listo: $(du -h "$SALIDA" | cut -f1) en $SALIDA"
+echo "   Cópialo a la carpeta del proyecto en el otro equipo y descomprímelo ahí."
