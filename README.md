@@ -1,1 +1,84 @@
-# My-Machine-
+# TraductorAnime
+
+Dobla al español, en vivo y con voz, el anime japonés que se ve en una tele. Escucha el audio,
+lo pasa a texto, lo traduce y lo dice en español con una voz distinta para cada personaje,
+unos 2 a 3 segundos después del original. Todo corre en el equipo, sin internet ni pagos.
+
+- **Equipo final:** Raspberry Pi 5 de 8 GB, conectada a la tele por un adaptador de audio USB.
+- **Pruebas:** MacBook (M1 Pro), escuchando Crunchyroll por BlackHole.
+
+## Cómo funciona
+
+1. **Audio:** BlackHole en la Mac o el adaptador USB en la Pi (`dispositivos.py`, `config.py`).
+2. **Detector de voz:** Silero VAD decide dónde empieza y termina cada frase.
+3. **Reconocedor:** SenseVoice pasa el japonés a texto (~0.1 s por frase).
+4. **Personajes:** CAM++ saca una huella de voz para darle a cada personaje siempre la misma voz.
+5. **Glosario:** nombres y términos de la serie (`glosarios/general.py` + uno por serie).
+6. **Traductor:** Gemma 3 4B en Ollama (Mac) o NLLB 1.3B (Raspberry Pi).
+7. **Modo niños:** cambia groserías por palabras suaves (`modo_ninos.py`).
+8. **Voz:** Piper lee la traducción con una de cuatro voces en español.
+
+## Archivos
+
+| Archivo | Para qué |
+| --- | --- |
+| `8_personajes.py` | El traductor completo en vivo. Con una grabación como argumento, la usa en lugar del audio en vivo |
+| `traducir.py` | Carga el reconocedor, el traductor y las voces |
+| `config.py` | Lo que cambia entre Mac y Pi, la serie, el modo niños |
+| `dispositivos.py` | Encuentra y abre la entrada y la salida de audio |
+| `glosario.py`, `glosarios/` | Glosario general y uno por serie (`jjk`, `spy_family`, `blue_lock`) |
+| `modo_ninos.py` | Filtro de groserías (dos niveles, ver `config.INSULTOS_LEVES`) |
+| `instalar_pi.sh` | Instala todo en la Raspberry Pi (`--arrancar-solo` = arranque automático) |
+| `grabar.py` | Graba un capítulo para probar siempre con el mismo audio |
+| `14_comparar_traductor.py` | Compara traductores con frases reales (`frases_prueba/`) |
+| `15_medir_piezas.py` | Mide cuánto tarda cada pieza (sirve en la Pi) |
+| `1_…` a `13_…` | Versiones anteriores y pruebas que se conservan para volver a medir |
+
+## Modelos (no vienen en el repositorio)
+
+Pesan varios GB, así que se copian aparte a la carpeta del proyecto (por ejemplo, de la Mac a
+la Pi con una memoria USB):
+
+| Carpeta o archivo | Qué es | De dónde sale |
+| --- | --- | --- |
+| `silero_vad.onnx` | Detector de voz | Modelos de sherpa-onnx (k2-fsa) |
+| `sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/` | Reconocedor (se usa `model.int8.onnx` y `tokens.txt`) | Modelos de sherpa-onnx (k2-fsa) |
+| `3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx` | Huella de voz | Modelos de sherpa-onnx (k2-fsa) |
+| `nllb-1.3b/`, `nllb-600m/` | Traductor NLLB en formato CTranslate2 int8 | `ct2-transformers-converter --model facebook/nllb-200-distilled-1.3B --output_dir nllb-1.3b --quantization int8` (igual con `-600M`) |
+| `nllb-600m/tokenizador/` | Tokenizador de NLLB, para no necesitar internet | `AutoTokenizer.from_pretrained("facebook/nllb-200-distilled-600M").save_pretrained(...)` |
+| `es_MX-claude-high.onnx`, `es_MX-ald-medium.onnx`, `es_AR-daniela-high.onnx`, `es_ES-davefx-medium.onnx` | Voces de Piper (sus `.json` sí están aquí) | Voces de Piper (rhasspy/piper-voices) |
+
+En la Mac, además: `ollama pull gemma3:4b`.
+
+## Uso
+
+**Mac (pruebas)**
+
+```
+source .venv/bin/activate
+pip install -r requirements.txt
+python 8_personajes.py                              # en vivo, escuchando BlackHole
+python 8_personajes.py grabaciones/<nombre>.wav     # con una grabación
+```
+
+**Raspberry Pi 5 (Raspberry Pi OS Lite de 64 bits)**
+
+```
+bash instalar_pi.sh                   # instala y revisa que estén los modelos
+.venv/bin/python 15_medir_piezas.py   # mide la velocidad real
+bash instalar_pi.sh --arrancar-solo   # que arranque solo al prender la Pi
+journalctl -u traductor -f            # ver qué está haciendo
+```
+
+La Pi avisa por la bocina si no encuentra el adaptador de audio o si el audio de la tele
+llega muy bajito.
+
+## Pruebas
+
+Las grabaciones de capítulos y los registros de las pruebas no están en el repositorio: tienen
+derechos de autor y solo se usan para pruebas internas. Para probar con una serie nueva:
+
+```
+python grabar.py <nombre_de_la_serie>
+python 8_personajes.py grabaciones/<nombre_de_la_serie>.wav
+```

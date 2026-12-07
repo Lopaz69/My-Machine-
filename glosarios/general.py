@@ -1,0 +1,17 @@
+"""Lo que sirve para CUALQUIER anime. Aquí no van nombres ni términos de una serie:
+esos cambian palabras normales en otras series (en JJK, 雀 es Kenjaku; en otra, "gorrión")."""
+
+#   japonés: (romaji que ve el traductor, cómo queda en español)
+GLOSARIO = {
+    # Errores del reconocedor que cambian el sentido. Aquí el "romaji" es el japonés correcto:
+    # 自故死 no existe; es 事故死 (morir en un accidente) y los 4 traductores decían
+    # "se suicidó" por el 自 (Spy x Family cap. 1, 0:38)
+    "自故死": ("事故死", "muerte en un accidente"),
+    "先生": ("sensei", "sensei"),
+}
+
+# Se aplican después de las de la serie
+CORRECCIONES = [
+    (r"\bde el\b", "del"),
+    (r"\ba el\b", "al"),
+]

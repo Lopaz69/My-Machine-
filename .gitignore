@@ -1,0 +1,23 @@
+# Entorno de Python
+.venv/
+__pycache__/
+
+# Modelos: pesan GB y GitHub no acepta archivos de más de 100 MB. Se copian aparte (ver README)
+*.onnx
+*.tar.bz2
+nllb-600m/
+nllb-1.3b/
+opus-*/
+sherpa-onnx-*/
+
+# Audio: capítulos grabados (tienen derechos de autor) y voces generadas
+grabaciones/
+*.wav
+
+# Registros de las pruebas: traen diálogos de los capítulos y rutas de la Mac
+registros/
+
+# Documentación exportada: trae datos personales (el repositorio es público)
+*.pdf
+
+.DS_Store
