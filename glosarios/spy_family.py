@@ -2,24 +2,30 @@
 Sin glosario salían "Crepúsculo", "Lloyd", "Foggarty", "Badzmond", "Arnie", "Anya Uzumaki"
 y "Operation Skeleton Sticks"."""
 
+NOMBRE = "Spy x Family"
+
+# Palabras que solo salen en esta serie (incluye cómo las escribe SenseVoice: 誘昏れ, あニゃ)
+SENALES = ["アーニャ", "アーニゃ", "あーニゃ", "あにゃ", "ロイド", "フォージャー", "黄昏", "誘昏れ",
+           "ウェスタリス", "オスタニア", "イーデン", "ストリックス", "ヨル"]
+
 #   japonés: (romaji que ve el traductor, cómo queda en español)
 GLOSARIO = {
     # Twilight, el nombre clave de Loid. 黄昏 solo también es "atardecer", pero en esta serie
     # casi siempre es él. El reconocedor lo escribe de muchas formas:
-    "黄昏": ("Twilight", "Twilight"),
-    "黄昏れ": ("Twilight", "Twilight"),                     # salía "Crepúsculo"
-    "黄昏り": ("Twilight", "Twilight"),                     # salía "en esta hora"
-    "誘昏れく": ("Twilight", "Twilight"),                   # 黄昏くん: si no, salía "Twilight K."
-    "誘昏れ": ("Twilight", "Twilight"),                     # salía "qué noche tan oscura"
-    "誘まれ": ("Twilight", "Twilight"),                     # "コードネーム誘まれ" salía "Llamado de código"
-    "タソ昏れ": ("Twilight", "Twilight"),
-    "たそがれ": ("Twilight", "Twilight"),
-    "タソガレ": ("Twilight", "Twilight"),
+    "黄昏": ("Tasogare", "Twilight"),
+    "黄昏れ": ("Tasogare", "Twilight"),                     # salía "Crepúsculo"
+    "黄昏り": ("Tasogare", "Twilight"),                     # salía "en esta hora"
+    "誘昏れく": ("Tasogare", "Twilight"),                   # 黄昏くん: si no, salía "Twilight K."
+    "誘昏れ": ("Tasogare", "Twilight"),                     # salía "qué noche tan oscura"
+    "誘まれ": ("Tasogare", "Twilight"),                     # "コードネーム誘まれ" salía "Llamado de código"
+    "タソ昏れ": ("Tasogare", "Twilight"),
+    "たそがれ": ("Tasogare", "Twilight"),
+    "タソガレ": ("Tasogare", "Twilight"),
     # Loid Forger
-    "ロイドフォージャー": ("Loid Forger", "Loid Forger"),   # salía "Lloyd Forger"
-    "ロイド・フォージャー": ("Loid Forger", "Loid Forger"),
+    "ロイドフォージャー": ("Roido Fojya", "Loid Forger"),   # salía "Lloyd Forger"
+    "ロイド・フォージャー": ("Roido Fojya", "Loid Forger"),
     "ロイド": ("Loid", "Loid"),
-    "フォージャー": ("Forger", "Forger"),                   # salía "Foggarty"
+    "フォージャー": ("Fojya", "Forger"),                   # salía "Foggarty"
     # Anya (habla de sí misma en tercera persona: "アーニャ これ 好き")
     "アーニャ": ("Anya", "Anya"),
     "アーニゃ": ("Anya", "Anya"),                           # salía "Arnie"/"Arny"
@@ -39,19 +45,22 @@ GLOSARIO = {
     "バデズモンド": ("Desmond", "Desmond"),
     "デズモンド": ("Desmond", "Desmond"),
     # Lugares y organizaciones
-    "オペレーションストリックス": ("Operation Strix", "la Operación Strix"),
-    "オペレーション・ストリクス": ("Operation Strix", "la Operación Strix"),
-    "ストリックス": ("Strix", "Strix"),                     # salía "Skeleton Sticks"
-    "ストリクス": ("Strix", "Strix"),
+    "オペレーションストリックス": ("Opereshon Sutorikkusu", "la Operación Strix"),
+    "オペレーション・ストリクス": ("Opereshon Sutorikkusu", "la Operación Strix"),
+    "ストリックス": ("Sutorikkusu", "Strix"),                     # salía "Skeleton Sticks"
+    "ストリクス": ("Sutorikkusu", "Strix"),
     "イーデン": ("Eden", "Eden"),
     "ウェスタリス": ("Westalis", "Westalis"),
     "オスタニア": ("Ostania", "Ostania"),
 }
 
+
+# Los nombres que también son palabras en inglés van romanizados para el traductor: NLLB
+# traduce "Twilight" → "Crepúsculo" y "All Might" → "Todo Poderoso", pero respeta "Tasogare"
+# y "Orumaito". Después se cambian por el nombre que va en español.
 CORRECCIONES = [
     (r"\bForger-sama\b", "señor Forger"),                    # フォージャー様
     (r"\bc[óo]digo nombre\b", "nombre clave"),               # コードネーム
-    (r"\bOperation Strix\b", "la Operación Strix"),
     (r"\b(el|la) la Operación\b", "la Operación"),
     (r"\bde la Operación Strix\b", "de la Operación Strix"),
 ]

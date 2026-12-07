@@ -1,5 +1,9 @@
 """Blue Lock (pruebas anteriores con 10_comparar_modelos.py)."""
 
+NOMBRE = "Blue Lock"
+
+SENALES = ["ブルーロック", "潔世一", "蜂楽", "凪誠士郎", "絵心", "糸師凛", "國神", "国神", "千切豹馬", "馬狼"]
+
 GLOSARIO = {
     # 潔 solo NO va: también es palabra común (潔く = "con dignidad"), por eso va con くん
     "潔世一": ("Yoichi Isagi", "Yoichi Isagi"),
@@ -20,5 +24,5 @@ GLOSARIO = {
     "凪誠士郎": ("Seishiro Nagi", "Seishiro Nagi"),         # 凪 solo es "calma"
     "御影玲王": ("Reo Mikage", "Reo Mikage"),
     "玲王": ("Reo", "Reo"),
-    "ブルーロック": ("Blue Lock", "Blue Lock"),
+    "ブルーロック": ("Buru Rokku", "Blue Lock"),
 }

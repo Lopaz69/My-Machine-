@@ -57,5 +57,8 @@ MODO_NINOS = True
 INSULTOS_LEVES = True
 
 # Qué glosario de serie usar además del general (archivos en glosarios/):
-#   "jjk", "blue_lock", o "ninguna" para una serie que todavía no tiene archivo
-SERIE = "spy_family"
+#   "auto"     → lo detecta solo por los nombres que oye (para la Pi: nadie edita esto)
+#   "ninguna"  → solo el general
+#   o una serie fija: "jjk", "spy_family", "demon_slayer", "my_hero_academia", "one_piece",
+#   "naruto", "dragon_ball", "frieren", "blue_lock" (para pruebas con una grabación)
+SERIE = "auto"

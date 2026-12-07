@@ -13,7 +13,9 @@ unos 2 a 3 segundos después del original. Todo corre en el equipo, sin internet
 2. **Detector de voz:** Silero VAD decide dónde empieza y termina cada frase.
 3. **Reconocedor:** SenseVoice pasa el japonés a texto (~0.1 s por frase).
 4. **Personajes:** CAM++ saca una huella de voz para darle a cada personaje siempre la misma voz.
-5. **Glosario:** nombres y términos de la serie (`glosarios/general.py` + uno por serie).
+5. **Glosario:** nombres y términos de la serie (`glosarios/general.py` + uno por serie). Con
+   `SERIE = "auto"` el programa reconoce la serie por los nombres que oye y activa su glosario;
+   una serie sin glosario se queda con el general.
 6. **Traductor:** Gemma 3 4B en Ollama (Mac) o NLLB 1.3B (Windows y Raspberry Pi).
 7. **Modo niños:** cambia groserías por palabras suaves (`modo_ninos.py`).
 8. **Voz:** Piper lee la traducción con una de cuatro voces en español.
@@ -26,7 +28,7 @@ unos 2 a 3 segundos después del original. Todo corre en el equipo, sin internet
 | `traducir.py` | Carga el reconocedor, el traductor y las voces |
 | `config.py` | Lo que cambia entre Mac y Pi, la serie, el modo niños |
 | `dispositivos.py` | Encuentra y abre la entrada y la salida de audio |
-| `glosario.py`, `glosarios/` | Glosario general y uno por serie (`jjk`, `spy_family`, `blue_lock`) |
+| `glosario.py`, `glosarios/` | Glosario general y uno por serie: `jjk`, `spy_family`, `demon_slayer`, `my_hero_academia`, `one_piece`, `naruto`, `dragon_ball`, `frieren`, `blue_lock`. Detecta la serie sola |
 | `modo_ninos.py` | Filtro de groserías (dos niveles, ver `config.INSULTOS_LEVES`) |
 | `instalar_pi.sh` | Instala todo en la Raspberry Pi (`--arrancar-solo` = arranque automático) |
 | `instalar_windows.bat` | Instala todo en Windows, para pruebas |
@@ -106,3 +108,7 @@ derechos de autor y solo se usan para pruebas internas. Para probar con una seri
 python grabar.py <nombre_de_la_serie>
 python 8_personajes.py grabaciones/<nombre_de_la_serie>.wav
 ```
+
+Los glosarios de Demon Slayer, My Hero Academia, One Piece, Naruto, Dragon Ball y Frieren se
+hicieron sin grabar un episodio: tienen los nombres bien escritos y los términos, pero no los
+errores del reconocedor. Grabando un episodio se completan como los de JJK y Spy x Family.

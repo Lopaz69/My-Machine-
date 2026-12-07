@@ -11,6 +11,7 @@ import transformers
 from piper import PiperVoice, SynthesisConfig
 
 import config
+import glosario
 from glosario import GLOSARIO, antes_de_traducir, despues_de_traducir, terminos_en, pistas_en
 
 # "sensevoice" o "reazon". Con 12_comparar_reconocedores.py, en el cap. 1 de JJK,
@@ -234,6 +235,7 @@ def preguntar_a_ollama(mensajes, temperatura=0):
 def traducir(texto_japones, segundos=None):
     """segundos = lo que dura la frase en japonés, para que Qwen no traduzca de más."""
     limpio = texto_japones.strip()
+    glosario.escuchar(limpio)   # con SERIE = "auto", cambia al glosario de la serie que se oye
     # Si solo dijeron un nombre, no hace falta traducir. Sin los signos, porque SenseVoice
     # pone "救呪物。" con punto y así no lo encontraba (Gemma lo tradujo "Magia de invocación")
     solo_nombre = limpio.strip("。、？！?!… ")

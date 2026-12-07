@@ -12,6 +12,8 @@ GLOSARIO = {
 
 # Se aplican después de las de la serie
 CORRECCIONES = [
+    # Artículo doble cuando el término ya trae el suyo: "el la Fruta del Diablo" → "la Fruta..."
+    (r"\b(?:el|la|los|las|un|una) (el|la|los|las)\b", r"\1"),
     (r"\bde el\b", "del"),
     (r"\ba el\b", "al"),
 ]

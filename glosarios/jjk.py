@@ -1,5 +1,10 @@
 """Jujutsu Kaisen: nombres, técnicas y errores del reconocedor (nombres del doblaje latino)."""
 
+NOMBRE = "Jujutsu Kaisen"
+
+# Palabras que solo salen en esta serie (incluye cómo las escribe SenseVoice: いたどり, スクナ)
+SENALES = ["虎杖", "いたどり", "宿儺", "スクナ", "伏黒", "五条悟", "呪術", "呪霊", "呪物", "釘崎", "高専"]
+
 #   japonés: (romaji que ve el traductor, cómo queda en español)
 GLOSARIO = {
     "虎杖悠仁": ("Yuji Itadori", "Yuji Itadori"),

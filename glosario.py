@@ -1,23 +1,79 @@
 import importlib
+import pkgutil
 import re
+from collections import deque
 
-from config import INSULTOS_LEVES, MODO_NINOS, SERIE
+import config
+import glosarios
+from config import INSULTOS_LEVES, MODO_NINOS
 from modo_ninos import suavizar
 from glosarios import general
 
-# El glosario que se usa = el general (siempre) + el de la serie de config.SERIE
-# ("ninguna" = solo el general, para series que todavía no tienen archivo).
-serie = importlib.import_module(f"glosarios.{SERIE}") if SERIE != "ninguna" else None
+# Todas las series que tienen archivo en glosarios/ (menos general.py)
+SERIES = {m.name: importlib.import_module(f"glosarios.{m.name}")
+          for m in pkgutil.iter_modules(glosarios.__path__) if m.name != "general"}
+
+# El glosario en uso = el general (siempre) + el de la serie activa. Se cambian EN SU LUGAR
+# (clear/update), porque traducir.py guarda una referencia a GLOSARIO.
+GLOSARIO, CORRECCIONES, PROTEGIDAS, PISTAS, LIMPIAR = {}, [], [], {}, []
+serie_activa = None
 
 
-def de_la_serie(nombre, vacio):
-    return getattr(serie, nombre, vacio) if serie else vacio
+def activar(nombre):
+    """Usa el glosario de la serie `nombre` además del general (None o "ninguna" = solo general)."""
+    global serie_activa
+    serie = SERIES.get(nombre)
+    tomar = lambda campo, vacio: getattr(serie, campo, vacio) if serie else vacio
+    GLOSARIO.clear()
+    GLOSARIO.update({**general.GLOSARIO, **tomar("GLOSARIO", {})})
+    CORRECCIONES[:] = tomar("CORRECCIONES", []) + general.CORRECCIONES
+    PROTEGIDAS[:] = tomar("PROTEGIDAS", [])
+    PISTAS.clear()
+    PISTAS.update(tomar("PISTAS", {}))
+    LIMPIAR[:] = tomar("LIMPIAR", [])      # muletillas que se quitan antes de traducir
+    serie_activa = nombre if serie else None
 
 
-GLOSARIO = {**general.GLOSARIO, **de_la_serie("GLOSARIO", {})}
-CORRECCIONES = de_la_serie("CORRECCIONES", []) + general.CORRECCIONES
-PROTEGIDAS = de_la_serie("PROTEGIDAS", [])
-PISTAS = de_la_serie("PISTAS", {})
+# ---------- Detección automática de la serie (config.SERIE = "auto") ----------
+# En la Pi nadie edita config.py cuando la niña cambia de serie. Cada glosario trae SENALES:
+# nombres que solo salen en esa serie. Si en las últimas VENTANA frases se oyen al menos
+# MINIMO distintas de una serie, se activa su glosario. Una serie sin glosario no activa
+# nada y se queda con el general, que es lo más seguro (nunca el glosario equivocado).
+VENTANA = 40       # frases (unos 3-4 minutos)
+MINIMO = 2         # señales DISTINTAS: un solo nombre suelto puede ser casualidad
+OLVIDAR = 100      # frases sin oír nada de la serie activa → regresa al general (otra serie).
+                   # Dentro de un episodio llegan a pasar 76 frases (~7 min) sin ningún nombre
+                   # (JJK 11:36 → 18:31): con menos de eso soltaría el glosario a media serie
+recientes = deque(maxlen=OLVIDAR)   # por frase: {serie: señales que traía}
+
+
+def escuchar(texto):
+    """Revisa las señales de cada serie en una frase (japonés tal como lo reconoció
+    SenseVoice) y cambia de glosario si hace falta. Solo con config.SERIE = "auto"."""
+    if config.SERIE != "auto":
+        return
+    hallado = {n: {s for s in getattr(m, "SENALES", []) if s in texto} for n, m in SERIES.items()}
+    recientes.append({n: s for n, s in hallado.items() if s})
+    ultimas = list(recientes)[-VENTANA:]
+    distintas = {n: set().union(*(f.get(n, set()) for f in ultimas)) for n in SERIES}
+    mejor = max(distintas, key=lambda n: len(distintas[n]))
+    actual = len(distintas.get(serie_activa, ())) if serie_activa else 0
+    nueva = serie_activa
+    if len(distintas[mejor]) >= MINIMO and len(distintas[mejor]) > actual:
+        nueva = mejor
+    elif serie_activa and len(recientes) == OLVIDAR and not any(serie_activa in f for f in recientes):
+        nueva = None
+    if nueva != serie_activa:
+        activar(nueva)
+        recientes.clear() if nueva is None else None
+        if nueva:
+            print(f"📺 Serie detectada: {SERIES[nueva].NOMBRE} (oí {', '.join(sorted(distintas[nueva]))}). "
+                  f"Uso su glosario.\n")
+        else:
+            print("📺 Ya no oigo nombres de la serie: regreso al glosario general.\n")
+
+
+activar(None if config.SERIE in ("auto", "ninguna") else config.SERIE)
 
 
 def ordenado_por_largo():
@@ -27,6 +83,8 @@ def ordenado_por_largo():
 
 def antes_de_traducir(texto):
     """Cambia los términos en japonés por su romaji, con espacios alrededor."""
+    for muletilla in LIMPIAR:
+        texto = texto.replace(muletilla, "")
     for i, palabra in enumerate(PROTEGIDAS):     # las escondemos un momento...
         texto = texto.replace(palabra, f"⟦{i}⟧")
     for japones, (romaji, espanol) in ordenado_por_largo():
@@ -62,9 +120,12 @@ def despues_de_traducir(texto):
     texto = corregir_gramatica(texto)
     if MODO_NINOS:      # al final: así aplica a Gemma, a NLLB y a los términos del glosario
         texto = suavizar(texto, INSULTOS_LEVES)
-    # Si la frase empieza con un término del glosario ("el Club de Ocultismo..."), va con mayúscula
+    # Si la frase empieza con un término del glosario ("el Club de Ocultismo..."), va con mayúscula,
+    # también después de ¡ o ¿ ("¡demonio está..." → "¡Demonio está...")
     if texto[:1].islower():
         texto = texto[0].upper() + texto[1:]
+    texto = re.sub(r"(^|[.!?…]\s+)([¡¿]+)([a-záéíóúñ])",
+                   lambda m: m.group(1) + m.group(2) + m.group(3).upper(), texto)
     return texto
 
 
