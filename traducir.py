@@ -1,5 +1,4 @@
 import re
-import subprocess
 import time
 import wave
 from collections import deque
@@ -316,7 +315,12 @@ def main():
     total = t_entender + t_traducir + t_hablar
     print(f"\n⏱️ Retraso total: {total:.2f} s (para {duracion:.1f} s de audio)")
 
-    subprocess.run(["afplay", archivo])
+    # Sirve en Mac, Windows y Linux (antes era afplay, que solo existe en la Mac)
+    import sounddevice as sd
+    with wave.open(archivo) as f:
+        datos = np.frombuffer(f.readframes(f.getnframes()), dtype=np.int16)
+        sd.play(datos, f.getframerate())
+    sd.wait()
 
 
 if __name__ == "__main__":

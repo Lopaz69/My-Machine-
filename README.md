@@ -5,16 +5,16 @@ lo pasa a texto, lo traduce y lo dice en español con una voz distinta para cada
 unos 2 a 3 segundos después del original. Todo corre en el equipo, sin internet ni pagos.
 
 - **Equipo final:** Raspberry Pi 5 de 8 GB, conectada a la tele por un adaptador de audio USB.
-- **Pruebas:** MacBook (M1 Pro), escuchando Crunchyroll por BlackHole.
+- **Pruebas:** Mac (escuchando Crunchyroll por BlackHole) o Windows (por VB-CABLE).
 
 ## Cómo funciona
 
-1. **Audio:** BlackHole en la Mac o el adaptador USB en la Pi (`dispositivos.py`, `config.py`).
+1. **Audio:** BlackHole en la Mac, VB-CABLE en Windows o el adaptador USB en la Pi (`dispositivos.py`, `config.py`).
 2. **Detector de voz:** Silero VAD decide dónde empieza y termina cada frase.
 3. **Reconocedor:** SenseVoice pasa el japonés a texto (~0.1 s por frase).
 4. **Personajes:** CAM++ saca una huella de voz para darle a cada personaje siempre la misma voz.
 5. **Glosario:** nombres y términos de la serie (`glosarios/general.py` + uno por serie).
-6. **Traductor:** Gemma 3 4B en Ollama (Mac) o NLLB 1.3B (Raspberry Pi).
+6. **Traductor:** Gemma 3 4B en Ollama (Mac) o NLLB 1.3B (Windows y Raspberry Pi).
 7. **Modo niños:** cambia groserías por palabras suaves (`modo_ninos.py`).
 8. **Voz:** Piper lee la traducción con una de cuatro voces en español.
 
@@ -29,6 +29,7 @@ unos 2 a 3 segundos después del original. Todo corre en el equipo, sin internet
 | `glosario.py`, `glosarios/` | Glosario general y uno por serie (`jjk`, `spy_family`, `blue_lock`) |
 | `modo_ninos.py` | Filtro de groserías (dos niveles, ver `config.INSULTOS_LEVES`) |
 | `instalar_pi.sh` | Instala todo en la Raspberry Pi (`--arrancar-solo` = arranque automático) |
+| `instalar_windows.bat` | Instala todo en Windows, para pruebas |
 | `grabar.py` | Graba un capítulo para probar siempre con el mismo audio |
 | `14_comparar_traductor.py` | Compara traductores con frases reales (`frases_prueba/`) |
 | `15_medir_piezas.py` | Mide cuánto tarda cada pieza (sirve en la Pi) |
@@ -60,6 +61,23 @@ pip install -r requirements.txt
 python 8_personajes.py                              # en vivo, escuchando BlackHole
 python 8_personajes.py grabaciones/<nombre>.wav     # con una grabación
 ```
+
+**Windows (pruebas)**
+
+1. Instala Python 3.12 de [python.org](https://www.python.org) y marca *Add python.exe to PATH*.
+2. Instala VB-CABLE, gratis, de [vb-audio.com/Cable](https://vb-audio.com/Cable/), y reinicia.
+   Es el equivalente de BlackHole: un cable de audio virtual.
+3. Copia los modelos a la carpeta del proyecto (no están en GitHub; ver *Modelos*).
+4. Doble clic en `instalar_windows.bat`.
+5. Manda el audio del navegador al cable: *Configuración → Sistema → Sonido → Mezclador de
+   volumen*, en tu navegador elige la salida **CABLE Input**.
+6. Para seguir oyendo el japonés: *Panel de control → Sonido → Grabar → CABLE Output →
+   Propiedades → Escuchar*, marca **Escuchar este dispositivo** y elige tus audífonos o bocinas.
+7. En la carpeta del proyecto: `.venv\Scripts\activate` y luego `python 8_personajes.py`.
+
+En Windows el traductor es NLLB, que no necesita Ollama. Para usar Gemma: instala Ollama,
+`ollama pull gemma3:4b` y en `config.py` cambia `MOTOR` a `"qwen"` (necesita una computadora
+rápida). La voz en español nunca sale por el cable, para que el programa no se escuche a sí mismo.
 
 **Raspberry Pi 5 (Raspberry Pi OS Lite de 64 bits)**
 

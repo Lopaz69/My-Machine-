@@ -88,9 +88,14 @@ FORMAS = {
 
 
 def modelos_instalados():
-    """Los modelos que ya tiene Ollama (para saltar los que falta descargar)."""
-    with urllib.request.urlopen("http://localhost:11434/api/tags") as respuesta:
-        return {m["name"] for m in json.load(respuesta)["models"]}
+    """Los modelos que ya tiene Ollama (para saltar los que falta descargar).
+    Sin Ollama (Windows o la Pi), ninguno: solo se prueba NLLB."""
+    try:
+        with urllib.request.urlopen("http://localhost:11434/api/tags", timeout=3) as respuesta:
+            return {m["name"] for m in json.load(respuesta)["models"]}
+    except OSError:
+        print("⚠️  Ollama no está corriendo: solo se prueban las formas con NLLB")
+        return set()
 INTENTOS_ORIGINALES = list(t.INTENTOS)
 
 

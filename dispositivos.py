@@ -15,10 +15,12 @@ def listar():
                      for i, d in enumerate(sd.query_devices()))
 
 
-def buscar(nombres, canales):
-    """El primer dispositivo cuyo nombre contenga alguno de `nombres` (en ese orden)
-    y que tenga `canales` ("max_input_channels" o "max_output_channels")."""
-    dispositivos = [d for d in sd.query_devices() if d[canales] > 0]
+def buscar(nombres, canales, evitar=()):
+    """El primer dispositivo cuyo nombre contenga alguno de `nombres` (en ese orden),
+    que tenga `canales` ("max_input_channels" o "max_output_channels") y cuyo nombre
+    no contenga nada de `evitar`."""
+    dispositivos = [d for d in sd.query_devices() if d[canales] > 0
+                    and not any(e.lower() in d["name"].lower() for e in evitar)]
     for buscado in nombres:
         for d in dispositivos:
             if buscado.lower() in d["name"].lower():
@@ -29,11 +31,19 @@ def buscar(nombres, canales):
 def elegir_salida():
     """Devuelve (número, nombre) de la salida para la voz en español. Si no encuentra
     ninguna de config.SALIDAS, usa la del sistema en vez de detener el programa:
-    en la Pi no hay nadie frente a una pantalla para ver el error."""
-    d = buscar(config.SALIDAS, "max_output_channels")
+    en la Pi no hay nadie frente a una pantalla para ver el error.
+    NUNCA elige una de config.EVITAR_SALIDAS (BlackHole, VB-CABLE): si la voz saliera por
+    donde escuchamos, el programa traduciría su propia voz."""
+    evitar = config.EVITAR_SALIDAS
+    d = buscar(config.SALIDAS, "max_output_channels", evitar)
     if d is None:
         d = sd.query_devices(kind="output")
-        print(f"⚠️  No encontré ninguna salida de {config.SALIDAS}; uso la del sistema")
+        if any(e.lower() in d["name"].lower() for e in evitar):
+            # La salida del sistema es el cable (así se configura en Windows): otra cualquiera
+            d = buscar([""], "max_output_channels", evitar)
+            if d is None:
+                raise RuntimeError(f"No hay ninguna salida de audio fuera de {evitar}:\n{listar()}")
+        print(f"⚠️  No encontré ninguna salida de {config.SALIDAS}; uso {d['name']}")
     return d["index"], d["name"]
 
 

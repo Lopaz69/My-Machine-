@@ -7,7 +7,6 @@ es para saber si la Pi alcanza a doblar en vivo y qué traductor le conviene.
 El resultado queda en registros/medir_piezas_<fecha>.txt"""
 import os
 import platform
-import resource
 import sys
 import time
 import wave
@@ -125,9 +124,13 @@ def main():
     decir("\n⏱️  Por frase, sin contar la espera del VAD (~0.25 s) ni la fila de voces:")
     for nombre in nllb:
         decir(f"   con {nombre}: {reconocer + np.mean(tiempos[nombre]) + voz:.2f} s")
-    memoria = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    memoria /= 1024 ** 3 if sys.platform == "darwin" else 1024 ** 2   # Mac en bytes, Linux en KB
-    decir(f"🧠 Memoria máxima usada: {memoria:.1f} GB")
+    try:
+        import resource   # no existe en Windows
+        memoria = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        memoria /= 1024 ** 3 if sys.platform == "darwin" else 1024 ** 2   # Mac en bytes, Linux en KB
+        decir(f"🧠 Memoria máxima usada: {memoria:.1f} GB")
+    except ImportError:
+        pass
 
     os.makedirs("registros", exist_ok=True)
     salida = f"registros/medir_piezas_{datetime.now():%Y-%m-%d_%H-%M}.txt"
