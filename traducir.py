@@ -248,6 +248,8 @@ def traducir(texto_japones, segundos=None):
             return despues_de_traducir(traducir_qwen(antes_de_traducir(limpio), segundos))
         except Exception as error:
             print(f"⚠️  Qwen falló, uso NLLB para esta frase: {error}")
+    # (Probado 2026-12-07: traducir los pedazos juntos en una sola llamada NO fue más rápido
+    # y cambiaba 2-4 de 81 traducciones, así que siguen uno por uno)
     pedazos = partir_frase(limpio)
     if len(pedazos) > 1:
         return " ".join(traducir_pedazo(p) for p in pedazos)
@@ -260,8 +262,10 @@ def traducir_pedazo(texto_japones):
     resultado = nllb.translate_batch(
         [tokens],
         target_prefix=[["spa_Latn"]],
-        repetition_penalty=1.2,                     
-        no_repeat_ngram_size=3,                     
+        # 2 = compara 2 traducciones (como siempre); 1 = 16-30 % más rápido, calidad parecida
+        beam_size=config.NLLB_BEAM,
+        repetition_penalty=1.2,
+        no_repeat_ngram_size=3,
         max_decoding_length=len(tokens) * 3 + 10,
     )
     salida = resultado[0].hypotheses[0][1:]   # quitamos la etiqueta "spa_Latn"

@@ -36,8 +36,9 @@ elif EN_WINDOWS:
 else:
     # Raspberry Pi: el audio de la tele entra por un adaptador de audio USB (entrada de línea/mic)
     ENTRADAS = ["USB"]
-    # La voz en español: por el adaptador USB (a una bocina) o, si no hay, por HDMI a la tele
-    SALIDAS = ["USB", "hdmi"]
+    # La voz en español: por el adaptador USB (a una bocina); si no hay, por el conector de
+    # 3.5 mm de la Pi 4 ("bcm2835 Headphones"; la Pi 5 no lo tiene) o por HDMI a la tele
+    SALIDAS = ["USB", "Headphones", "hdmi"]
     EVITAR_SALIDAS = []
     # Traductor: en la Pi Gemma 4B tardaría ~5-10 s por frase, así que NLLB directo.
     # NLLB 1.3B traduce casi como Gemma 4B (14_comparar_traductor.py); si en la Pi
@@ -49,6 +50,15 @@ else:
     # Botón de pausa y LED (boton.py). Pines propuestos a mecatrónica: cambiar si usan otros
     PIN_BOTON = 17    # pin físico 11; el otro lado del botón a GND (pin 9)
     PIN_LED = 27      # pin físico 13, con resistencia de 330 Ω a GND (pin 14)
+
+# ---------- Velocidad (para la Raspberry Pi 4; medir con 15_medir_piezas.py) ----------
+# NLLB_BEAM: cuántas traducciones compara NLLB antes de elegir. 2 = como hasta ahora;
+# 1 = más rápido (en la Mac: 16 % con 600M, 30 % con 1.3B) y la calidad cambia poco: en 81
+# frases cambiaron 56 traducciones, unas mejores y otras peores (2026-12-07)
+NLLB_BEAM = 2
+# PERSONAJES: True = una voz distinta por personaje (huella de voz CAM++). False = una sola
+# voz para todos, por si en la Pi la huella de voz atrasa demasiado
+PERSONAJES = True
 
 # Cambia groserías e insultos por palabras suaves después de traducir (modo_ninos.py)
 MODO_NINOS = True

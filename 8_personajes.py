@@ -15,6 +15,7 @@ import sherpa_onnx
 from traducir import cargar_reconocedor, cargar_voz, entender, traducir, hablar, MOTOR, contexto
 from dispositivos import elegir_salida, esperar_entrada   # Mac o Raspberry Pi: ver config.py
 import boton   # botón de pausa en la Pi, Enter en la terminal
+import config
 
 class TerminalYArchivo:
     """Todo lo que se imprime sale en la terminal Y se guarda en un archivo,
@@ -381,7 +382,9 @@ def main():
             # ¿Quién habla?
             voz_sola = frase[relleno:]
             duracion = len(voz_sola) / FRECUENCIA_MODELO
-            if duracion >= DURACION_MINIMA:
+            if not config.PERSONAJES:
+                personaje, detalle = 0, "una sola voz (config.PERSONAJES = False)"
+            elif duracion >= DURACION_MINIMA:
                 huella = sacar_huella(extractor, voz_sola)
                 personaje, detalle = quien_habla(huella, duracion >= DURACION_NUEVO)
             else:

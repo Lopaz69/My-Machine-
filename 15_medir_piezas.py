@@ -16,6 +16,7 @@ import ctranslate2
 import numpy as np
 import sherpa_onnx
 
+import config
 import traducir as t   # reconocedor, NLLB, glosario y Piper, igual que la app
 
 GRABACION = sys.argv[1] if len(sys.argv) > 1 else "grabaciones/grabacion.wav"
@@ -84,7 +85,9 @@ def main():
     frases, vad_por_segundo = frases_de(GRABACION)
     t.MOTOR = "nllb"   # sin Ollama: en la Pi Gemma 4B es muy lenta (ver 14_comparar_traductor.py)
     tiempos = {"Reconocedor (SenseVoice)": [], "Huella de voz (CAM++)": []}
-    tiempos.update({nombre: [] for nombre in nllb})
+    # Cada NLLB con beam 2 (compara 2 traducciones, como hasta ahora) y beam 1 (más rápido)
+    variantes = [(f"{nombre} beam {beam}", nombre, beam) for nombre in nllb for beam in (2, 1)]
+    tiempos.update({etiqueta: [] for etiqueta, _, _ in variantes})
     tiempos.update({f"Voz {voz}": [] for voz in VOCES})
     duraciones = []
 
@@ -102,10 +105,11 @@ def main():
         tiempos["Huella de voz (CAM++)"].append(s)
 
         espanol = ""
-        for nombre, modelo in nllb.items():
-            t.nllb = modelo   # las dos versiones usan el mismo tokenizador
+        for etiqueta, nombre, beam in variantes:
+            t.nllb = nllb[nombre]   # las dos versiones usan el mismo tokenizador
+            config.NLLB_BEAM = beam
             texto, s = medir(t.traducir, japones)
-            tiempos[nombre].append(s)
+            tiempos[etiqueta].append(s)
             espanol = espanol or texto
         for voz in VOCES:
             _, s = medir(t.hablar, espanol or "Hola.", "voz_medicion.wav", voz)
@@ -119,11 +123,16 @@ def main():
     decir(f"   Detector de voz (VAD): {vad_por_segundo * 1000:.1f} ms por segundo de audio")
     for pieza, lista in tiempos.items():
         decir(f"   {pieza:28} promedio {np.mean(lista):.2f} s   máximo {np.max(lista):.2f} s")
-    reconocer = np.mean(tiempos["Reconocedor (SenseVoice)"]) + np.mean(tiempos["Huella de voz (CAM++)"])
+    reconocer = np.mean(tiempos["Reconocedor (SenseVoice)"])
+    huella = np.mean(tiempos["Huella de voz (CAM++)"])
     voz = np.mean(tiempos[f"Voz {VOCES[0]}"])
-    decir("\n⏱️  Por frase, sin contar la espera del VAD (~0.25 s) ni la fila de voces:")
-    for nombre in nllb:
-        decir(f"   con {nombre}: {reconocer + np.mean(tiempos[nombre]) + voz:.2f} s")
+    decir("\n⏱️  Por frase, sin contar la espera del VAD (~0.25 s) ni la fila de voces")
+    decir("   (opciones de config.py: NLLB_BEAM, CARPETA_NLLB y PERSONAJES = False = sin huella)")
+    decir(f"   {'':24} {'con voces por personaje':>24} {'una sola voz':>14}")
+    for etiqueta, _, _ in variantes:
+        total = reconocer + np.mean(tiempos[etiqueta]) + voz
+        decir(f"   {etiqueta:24} {total + huella:>22.2f} s {total:>12.2f} s")
+    decir("   Para doblar en vivo conviene quedarse en unos 3 s o menos (en la Mac son ~1 s).")
     try:
         import resource   # no existe en Windows
         memoria = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
