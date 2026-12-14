@@ -15,7 +15,7 @@ echo "📦 Paquetes del sistema..."
 $SUDO apt-get update -qq
 # python3-venv: el entorno aislado · libportaudio2: lo que usa sounddevice para el audio
 $SUDO apt-get install -y -qq python3 python3-venv python3-pip libportaudio2 > /dev/null
-# Botón de pausa y LED (boton.py): en la Pi 5 los pines van con lgpio, que no se instala bien
+# Botón de pausa y LED (boton.py): en Raspberry Pi OS los pines van con lgpio, que no se instala bien
 # con pip; vienen como paquetes del sistema. Fuera de Raspberry Pi OS pueden no existir.
 $SUDO apt-get install -y -qq python3-gpiozero python3-lgpio > /dev/null 2>&1 \
     || echo "   (sin paquetes de GPIO: el botón de pausa no va a funcionar en este equipo)"

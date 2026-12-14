@@ -4,7 +4,7 @@ Dobla al español, en vivo y con voz, el anime japonés que se ve en una tele. E
 lo pasa a texto, lo traduce y lo dice en español con una voz distinta para cada personaje,
 unos 2 a 3 segundos después del original. Todo corre en el equipo, sin internet ni pagos.
 
-- **Equipo final:** Raspberry Pi 5 de 8 GB, conectada a la tele por un adaptador de audio USB.
+- **Equipo final:** Raspberry Pi 4 Model B de 4 GB, conectada a la tele por un adaptador de audio USB.
 - **Pruebas:** Mac (escuchando Crunchyroll por BlackHole) o Windows (por VB-CABLE).
 
 ## Cómo funciona
@@ -86,14 +86,20 @@ En Windows el traductor es NLLB, que no necesita Ollama. Para usar Gemma: instal
 `ollama pull gemma3:4b` y en `config.py` cambia `MOTOR` a `"qwen"` (necesita una computadora
 rápida). La voz en español nunca sale por el cable, para que el programa no se escuche a sí mismo.
 
-**Raspberry Pi 5 (Raspberry Pi OS Lite de 64 bits)**
+**Raspberry Pi 4 Model B de 4 GB (Raspberry Pi OS Lite de 64 bits)**
 
 ```
 bash instalar_pi.sh                   # instala y revisa que estén los modelos
-.venv/bin/python 15_medir_piezas.py   # mide la velocidad real
+.venv/bin/python 15_medir_piezas.py   # mide la velocidad real (con grabaciones/grabacion.wav)
 bash instalar_pi.sh --arrancar-solo   # que arranque solo al prender la Pi
 journalctl -u traductor -f            # ver qué está haciendo
 ```
+
+Si `15_medir_piezas.py` dice que la voz llega con más de ~3 s de atraso, en `config.py` se
+puede, de menos a más cambio: poner `NLLB_BEAM = 1`, usar `CARPETA_NLLB = "nllb-600m"` (más
+rápido, traduce peor) o `PERSONAJES = False` (una sola voz). El programa usa 2.8 GB de memoria
+con NLLB 1.3B y 2.1 GB con 600M, así que cabe en la Pi de 4 GB. La voz sale por el adaptador
+USB y, si no tiene salida, por el conector de 3.5 mm de la Pi.
 
 La Pi avisa por la bocina si no encuentra el adaptador de audio o si el audio de la tele
 llega muy bajito. Un toque al botón de pausa detiene el doblaje y otro lo reanuda (en la Mac o
