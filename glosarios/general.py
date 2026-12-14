@@ -7,6 +7,9 @@ GLOSARIO = {
     # 自故死 no existe; es 事故死 (morir en un accidente) y los 4 traductores decían
     # "se suicidó" por el 自 (Spy x Family cap. 1, 0:38)
     "自故死": ("事故死", "muerte en un accidente"),
+    # Errores del traductor: NLLB dice "reuniones de cortejo" o "cita de noviazgo" para 懇親会
+    # (reunión social); con 社交会 dice "reuniones sociales" (Spy x Family cap. 1, 3:32)
+    "懇親会": ("社交会", "reunión social"),
     "先生": ("sensei", "sensei"),
 }
 

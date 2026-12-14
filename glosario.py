@@ -55,19 +55,24 @@ def escuchar(texto):
     hallado = {n: {s for s in getattr(m, "SENALES", []) if s in texto} for n, m in SERIES.items()}
     recientes.append({n: s for n, s in hallado.items() if s})
     ultimas = list(recientes)[-VENTANA:]
-    distintas = {n: set().union(*(f.get(n, set()) for f in ultimas)) for n in SERIES}
-    mejor = max(distintas, key=lambda n: len(distintas[n]))
-    actual = len(distintas.get(serie_activa, ())) if serie_activa else 0
-    nueva = serie_activa
-    if len(distintas[mejor]) >= MINIMO and len(distintas[mejor]) > actual:
-        nueva = mejor
-    elif serie_activa and len(recientes) == OLVIDAR and not any(serie_activa in f for f in recientes):
+    # Otra serie solo cuenta lo que se oyó DESPUÉS del último nombre de la serie activa.
+    # Antes se comparaban todas las señales de la ventana y, al pasar de un capítulo de JJK
+    # a uno de Spy x Family, los nombres de JJK de hace 3 minutos frenaban el cambio
+    # (tardaba 2.5 min y salía "Westeros" y "Austria")
+    ultima = max((i for i, f in enumerate(ultimas) if serie_activa in f), default=-1)
+    nueva, oidas = serie_activa, set()
+    for n in SERIES:
+        suyas = set().union(*(f.get(n, set()) for f in ultimas[ultima + 1:]))
+        if n != serie_activa and len(suyas) >= MINIMO and len(suyas) > len(oidas):
+            nueva, oidas = n, suyas
+    if nueva == serie_activa and serie_activa and len(recientes) == OLVIDAR \
+            and not any(serie_activa in f for f in recientes):
         nueva = None
     if nueva != serie_activa:
         activar(nueva)
         recientes.clear() if nueva is None else None
         if nueva:
-            print(f"📺 Serie detectada: {SERIES[nueva].NOMBRE} (oí {', '.join(sorted(distintas[nueva]))}). "
+            print(f"📺 Serie detectada: {SERIES[nueva].NOMBRE} (oí {', '.join(sorted(oidas))}). "
                   f"Uso su glosario.\n")
         else:
             print("📺 Ya no oigo nombres de la serie: regreso al glosario general.\n")

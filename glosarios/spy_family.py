@@ -6,7 +6,7 @@ NOMBRE = "Spy x Family"
 
 # Palabras que solo salen en esta serie (incluye cómo las escribe SenseVoice: 誘昏れ, あニゃ)
 SENALES = ["アーニャ", "アーニゃ", "あーニゃ", "あにゃ", "ロイド", "フォージャー", "黄昏", "誘昏れ",
-           "ウェスタリス", "オスタニア", "イーデン", "ストリックス", "ヨル"]
+           "遅昏れ", "ウェスタリス", "オスタニア", "イーデン", "ストリックス", "ヨル"]
 
 #   japonés: (romaji que ve el traductor, cómo queda en español)
 GLOSARIO = {
@@ -18,6 +18,7 @@ GLOSARIO = {
     "誘昏れく": ("Tasogare", "Twilight"),                   # 黄昏くん: si no, salía "Twilight K."
     "誘昏れ": ("Tasogare", "Twilight"),                     # salía "qué noche tan oscura"
     "誘まれ": ("Tasogare", "Twilight"),                     # "コードネーム誘まれ" salía "Llamado de código"
+    "遅昏れ": ("Tasogare", "Twilight"),                     # salía "Me estoy quedando inconsciente"
     "タソ昏れ": ("Tasogare", "Twilight"),
     "たそがれ": ("Tasogare", "Twilight"),
     "タソガレ": ("Tasogare", "Twilight"),

@@ -54,6 +54,7 @@ GLOSARIO = {
     "ピ術師": ("Hijutsushi", "no hechiceros"),              # error del reconocedor
     "術式": ("Jutsushiki", "técnica"),
     "式神": ("Shikigami", "shikigami"),
+    "式紙": ("Shikigami", "shikigami"),        # así lo escribe SenseVoice; salía "mi papel"
     "結界": ("Kekkai", "barrera"),
     "呪具": ("Jugu", "herramienta maldita"),
     "天与呪縛": ("Tenyo Jubaku", "Restricción Celestial"),
