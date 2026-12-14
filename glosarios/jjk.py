@@ -273,11 +273,30 @@ PROTEGIDAS = ["ゆうじん", "覚悟", "悟り", "舞台", "見舞","百九十�
               "おかけください", "おかけにな", "をおかけ", "おかけし",   # おかけ = "siéntese"/"llamar"
               "真人間"]                                                # "persona decente", no Mahito
 
-# Palabras normales que en este anime significan otra cosa. NO se cambian en el texto
-# (rompería las conjugaciones: 払える, 払えない, 払った), solo se le explica a Gemma.
+# Palabras normales que en este anime significan otra cosa: se le explican a Gemma.
 #   kanji: (explicación, si la frase trae alguna de estas palabras NO se da la pista)
 PISTAS = {
     "払": ("払う (harau) aquí significa 'exorcizar' a una maldición, no 'pagar' "
            "(払えない = no se puede exorcizar)", ["金", "支払", "料"]),   # 22:28 salía "Pagaré"
     "祓": ("祓う (harau) significa 'exorcizar' a una maldición", []),
 }
+
+# NLLB no lee pistas y traducía 払う como "pagar" ("Te lo voy a pagar", "La maldición sólo
+# puede ser pagada"). Un término del glosario rompería las conjugaciones, así que el verbo
+# se reescribe como 除霊する (exorcizar), conjugación por conjugación, antes de traducir.
+# Con 追い払う decía "echar" o "expulsar" y con NLLB 600M "¡Ejecutémoslo!".
+# No se toca si la frase habla de dinero o el kanji es parte de otra palabra (酔っ払い = borracho).
+#   (patrón, cambio, si la frase trae alguna de estas palabras NO se cambia)
+_NO_ES_EXORCIZAR = ["金", "円", "料", "支払", "払い戻", "前払", "後払", "酔っ払", "振り払", "追い払"]
+REESCRIBIR = [(patron, cambio, _NO_ES_EXORCIZAR) for patron, cambio in [
+    (r"お[払祓]い", "除霊"),                     # お祓い (el ritual)
+    (r"[払祓]われ", "除霊され"),                 # 払われる
+    (r"[払祓]わせ", "除霊させ"),                 # 払わせる
+    (r"[払祓]わ", "除霊し"),                     # 払わない
+    (r"[払祓]えば", "除霊すれば"),               # 払えば
+    (r"[払祓]え(?=[るなまたてずれ])", "除霊でき"),  # 払える, 払えない, 払えた
+    (r"[払祓]え", "除霊しろ"),                   # 払え！
+    (r"[払祓]お", "除霊しよ"),                   # 払おう
+    (r"[払祓][っい]", "除霊し"),                 # 払って, 払った, 払います
+    (r"[払祓]う", "除霊する"),                   # 払う
+]]

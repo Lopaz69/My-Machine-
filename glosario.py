@@ -15,7 +15,7 @@ SERIES = {m.name: importlib.import_module(f"glosarios.{m.name}")
 
 # El glosario en uso = el general (siempre) + el de la serie activa. Se cambian EN SU LUGAR
 # (clear/update), porque traducir.py guarda una referencia a GLOSARIO.
-GLOSARIO, CORRECCIONES, PROTEGIDAS, PISTAS, LIMPIAR = {}, [], [], {}, []
+GLOSARIO, CORRECCIONES, PROTEGIDAS, PISTAS, LIMPIAR, REESCRIBIR = {}, [], [], {}, [], []
 serie_activa = None
 
 
@@ -31,6 +31,7 @@ def activar(nombre):
     PISTAS.clear()
     PISTAS.update(tomar("PISTAS", {}))
     LIMPIAR[:] = tomar("LIMPIAR", [])      # muletillas que se quitan antes de traducir
+    REESCRIBIR[:] = tomar("REESCRIBIR", [])  # verbos que se cambian conjugación por conjugación
     serie_activa = nombre if serie else None
 
 
@@ -90,6 +91,9 @@ def antes_de_traducir(texto):
     """Cambia los términos en japonés por su romaji, con espacios alrededor."""
     for muletilla in LIMPIAR:
         texto = texto.replace(muletilla, "")
+    for patron, cambio, excepto in REESCRIBIR:   # 払えない → 除霊できない (ver glosarios/jjk.py)
+        if not any(palabra in texto for palabra in excepto):
+            texto = re.sub(patron, cambio, texto)
     for i, palabra in enumerate(PROTEGIDAS):     # las escondemos un momento...
         texto = texto.replace(palabra, f"⟦{i}⟧")
     for japones, (romaji, espanol) in ordenado_por_largo():
