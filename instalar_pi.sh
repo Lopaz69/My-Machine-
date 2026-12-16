@@ -35,13 +35,15 @@ for archivo in \
     3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx \
     sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/model.int8.onnx \
     sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/tokens.txt \
-    nllb-600m/model.bin \
-    nllb-600m/tokenizador/tokenizer.json \
+    opus-ja-es/model.bin \
+    opus-ja-es/tokenizador/source.spm \
     es_MX-claude-high.onnx es_MX-ald-medium.onnx es_AR-daniela-high.onnx es_ES-davefx-medium.onnx
 do
     if [ ! -e "$archivo" ]; then echo "   ❌ Falta: $archivo"; FALTAN=1; fi
 done
-[ -e nllb-1.3b/model.bin ] || echo "   (opcional) no está nllb-1.3b/: solo se podrá usar NLLB 600M"
+# En la Pi traduce opus-mt; NLLB solo sirve para comparar (15_medir_piezas.py): es ~7 veces más lento
+[ -e nllb-600m/model.bin ] || echo "   (opcional) no está nllb-600m/: 15_medir_piezas.py solo medirá opus-mt"
+[ -e es_ES-sharvard-medium.onnx ] || echo "   (opcional) no está es_ES-sharvard-medium.onnx: habrá 3 voces en vez de 4"
 
 echo "🧪 Probando que todo se importe..."
 .venv/bin/python -c "

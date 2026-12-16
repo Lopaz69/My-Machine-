@@ -12,7 +12,8 @@ import numpy as np
 import sounddevice as sd
 import sherpa_onnx
 
-from traducir import cargar_reconocedor, cargar_voz, entender, traducir, hablar, MOTOR, contexto
+from traducir import (cargar_reconocedor, cargar_voz, entender, traducir, hablar, MOTOR, contexto,
+                      hablar_en_memoria, partir_para_hablar)
 from dispositivos import elegir_salida, esperar_entrada   # Mac o Raspberry Pi: ver config.py
 import boton   # botón de pausa en la Pi, Enter en la terminal
 import config
@@ -91,7 +92,7 @@ KANA = re.compile(r"[぀-ヿ]")   # hiragana y katakana (sin kanji)
 # Con música, ruido, quejidos o risas detrás, el VAD cree que el personaje sigue hablando
 # y no suelta la frase (hubo frases con 8 s de ruido de más). Por eso, mientras "hay voz",
 # revisamos qué palabras van: si ya no salen palabras nuevas, la frase terminó.
-REVISAR_CADA = 0.5           # s: cada cuánto vemos qué palabras lleva la frase
+REVISAR_CADA = config.REVISAR_CADA   # s: cada cuánto vemos qué palabras lleva la frase (None = nunca)
 SIN_PALABRAS_NUEVAS = 1.0    # s: si en este tiempo no hay palabras nuevas, cortamos ahí
 MUESTRAS_MINIMAS = int(0.2 * 16000)   # frases de menos de 0.2 s no se mandan al reconocedor
 
@@ -122,12 +123,7 @@ RESPUESTAS_CORTAS = {"はい": "Sí.", "いや": "No.", "いいえ": "No.",
                      "おい": "¡Oye!", "おはよう": "Buenos días.", "ただいま": "Ya llegué.",
                      "よろしく": "Mucho gusto.", "急げ": "¡Rápido!", "もしもし": "¿Bueno?"}
 
-VOCES = [
-    "es_MX-claude-high",
-    "es_MX-ald-medium",
-    "es_AR-daniela-high",
-    "es_ES-davefx-medium",
-]
+VOCES = config.VOCES   # en la Pi va sin es_AR-daniela-high (muy lenta ahí, ver config.py)
 
 
 def crear_vad():
@@ -185,20 +181,24 @@ def quien_habla(huella, puede_ser_nuevo=True):
     return len(huellas) - 1, "nuevo"
 
 
-# ---------- Reproducir SOLO en las bocinas ----------
-# Un hilo aparte reproduce las frases en orden, así el programa principal
-# puede ir procesando la siguiente frase mientras suena la anterior.
 cola_reproduccion = queue.Queue()
 
-# Cuánto español falta por sonar: lo que espera en la fila + lo que le queda
-# a la frase que está sonando ahora. Si hablan rápido, se va acumulando.
 segundos_en_cola = 0.0   # frases que todavía no empiezan a sonar
 fin_actual = 0.0         # hora (time.monotonic) en que termina la frase que suena
 candado_fila = threading.Lock()
+# El reproductor es el ÚNICO hilo que toca sounddevice para la voz. En la Pi, un sd.stop()
+# desde otro hilo mientras el reproductor esperaba con sd.wait() lo dejó trabado para
+# siempre: después del primer ✂️ ya no sonó ni una frase (sesion_2026-12-15_14-17, 8:36).
+# Por eso los demás solo avisan: `cortar` = calla la que suena; `turno` sube al tirar la
+# fila, y las frases de un turno viejo ya no se tocan.
+cortar = threading.Event()
+turno = 0
 
 
 def segundos_en_fila():
-    return segundos_en_cola + max(0.0, fin_actual - time.monotonic())
+    # max: segundos_en_cola suma y resta decimales y a veces queda en -0.0000000001
+    # (el registro decía "fila: -0.0 s")
+    return max(0.0, segundos_en_cola) + max(0.0, fin_actual - time.monotonic())
 
 
 def rapidez_segun_fila():
@@ -212,28 +212,41 @@ def rapidez_segun_fila():
 
 
 MAX_FILA = 6.0   # segundos: si la voz va más atrasada que esto, nos saltamos lo viejo
+# Igual antes de traducir: una frase que ya lleva más que esto esperando y con otras detrás
+# se salta (traducirla gastaría ~2 s de la Pi en algo que ya no sirve)
+MAX_ATRASO = 6.0
+# Piper usa espeak-ng, que no aguanta dos hilos a la vez (el traductor y los avisos)
+candado_voz = threading.Lock()
 
 
 def alcanzar_al_anime():
     """Si la voz va muy atrasada, tira las frases que aún no suenan, y si con eso
     no alcanza, corta la que está sonando. Mejor perder frases viejas que oír todo 30 s tarde."""
-    global segundos_en_cola, fin_actual
-    saltadas, cortada = 0, False
+    global fin_actual
+    cortada = False
     with candado_fila:
         if segundos_en_fila() <= MAX_FILA:
             return 0, False
-        while True:
-            try:
-                datos, frecuencia = cola_reproduccion.get_nowait()
-            except queue.Empty:
-                break
-            segundos_en_cola -= len(datos) / frecuencia
-            saltadas += 1
+        saltadas = tirar_fila()
         if segundos_en_fila() > MAX_FILA:
-            sd.stop()                  # la frase que suena es enorme: la cortamos
+            cortar.set()               # la frase que suena es enorme: la cortamos
             fin_actual = time.monotonic()
             cortada = True
     return saltadas, cortada
+
+
+def tirar_fila():
+    """Tira las frases que aún no suenan (llamar con candado_fila). Devuelve cuántas."""
+    global segundos_en_cola, turno
+    turno += 1   # por si el reproductor ya sacó una de la fila y no ha empezado a tocarla
+    tiradas = 0
+    while True:
+        try:
+            datos, frecuencia, _ = cola_reproduccion.get_nowait()
+        except queue.Empty:
+            return tiradas
+        segundos_en_cola -= len(datos) / frecuencia
+        tiradas += 1
 
 
 def leer_audio(ruta):
@@ -246,36 +259,50 @@ def leer_audio(ruta):
 def reproductor():
     global segundos_en_cola, fin_actual
     while True:
-        datos, frecuencia = cola_reproduccion.get()
+        datos, frecuencia, su_turno = cola_reproduccion.get()
         duracion = len(datos) / frecuencia
         with candado_fila:
             segundos_en_cola -= duracion
+            if su_turno != turno:
+                continue   # la tiraron (pausa o atraso) justo cuando la sacábamos de la fila
             fin_actual = time.monotonic() + duracion
-        sd.play(datos, frecuencia, device=BOCINAS)
-        sd.wait()
+            cortar.clear()
+        try:
+            sd.play(datos, frecuencia, device=BOCINAS)
+            if cortar.wait(duracion):   # espera a que acabe... o a que pidan cortarla
+                sd.stop()
+            else:
+                sd.wait()
+        except Exception as error:
+            # Si este hilo se muere, ya no suena nada más (ej. desconectaron la bocina USB)
+            print(f"⚠️  No pude tocar una frase: {error}\n")
 
 
 def callar():
     """Al pausar: tira lo que faltaba por decir y corta lo que está sonando."""
-    global segundos_en_cola, fin_actual
+    global fin_actual
     with candado_fila:
-        while True:
-            try:
-                cola_reproduccion.get_nowait()
-            except queue.Empty:
-                break
-        segundos_en_cola = 0.0
-        sd.stop()
+        tirar_fila()
+        cortar.set()
         fin_actual = time.monotonic()
 
 
 def reproducir_en_bocinas(ruta):
+    poner_en_fila(*leer_audio(ruta))
+
+
+def poner_en_fila(datos, frecuencia, su_turno=None):
+    """Pone audio en la fila de la bocina y devuelve su turno. Los pedazos 2, 3... de una
+    frase llevan el turno del primero: si tiran la fila a media frase (pausa), ya no suenan."""
     global segundos_en_cola
-    # Leemos el audio ya, porque el próximo hablar() sobrescribe el mismo archivo
-    datos, frecuencia = leer_audio(ruta)
     with candado_fila:
+        if su_turno is None:
+            su_turno = turno
+        elif su_turno != turno:
+            return su_turno   # tiraron la fila mientras generábamos este pedazo
         segundos_en_cola += len(datos) / frecuencia
-    cola_reproduccion.put((datos, frecuencia))
+        cola_reproduccion.put((datos, frecuencia, su_turno))
+    return su_turno
 
 
 cola_audio = queue.Queue()
@@ -312,7 +339,9 @@ def avisar(texto):
     """Lo imprime y lo dice por la bocina: en la Pi nadie ve la pantalla."""
     print(f"📢 {texto}\n")
     try:
-        reproducir_en_bocinas(hablar(texto, salida="aviso.wav", voz=VOZ_AVISOS))
+        with candado_voz:
+            archivo = hablar(texto, salida="aviso.wav", voz=VOZ_AVISOS)
+        reproducir_en_bocinas(archivo)
     except Exception as error:
         print(f"⚠️  No pude decir el aviso: {error}\n")
 
@@ -358,7 +387,29 @@ def main():
         return np.concatenate([previo, np.array(muestras, dtype=np.float32)])
     pedazo_texto = None
 
-    def procesar(frase, hora_bloque, japones=None, juntada=False, relleno=0):
+    cola_frases = queue.Queue()   # frases ya reconocidas que esperan huella, traducción y voz
+
+    def mandar(frase, hora_bloque, japones, juntada=False, relleno=0):
+        cola_frases.put((frase, hora_bloque, japones, juntada, relleno, time.monotonic()))
+
+    def traductor_aparte():
+        """Huella, traducción y voz van en este hilo, y el principal solo escucha y reconoce:
+        así, mientras se traduce una frase, ya se está reconociendo la siguiente. En la Pi,
+        todo en un solo hilo tardaba ~4 s por frase, casi lo que dura cada frase: la fila
+        crecía y la voz llegaba 10-30 s tarde (sesion_2026-12-15_14-17)."""
+        while True:
+            frase, hora_bloque, japones, juntada, relleno, en_fila_desde = cola_frases.get()
+            try:
+                # Muy atrasada y con otras esperando: mejor saltarla que oír todo tarde
+                if not cola_frases.empty() and time.monotonic() - hora_bloque > MAX_ATRASO:
+                    print(f"⏭️  Me salté una frase vieja para alcanzar al anime: {japones}\n")
+                else:
+                    procesar(frase, hora_bloque, japones, juntada, relleno,
+                             esperando=time.monotonic() - en_fila_desde)
+            finally:
+                cola_frases.task_done()
+
+    def procesar(frase, hora_bloque, japones=None, juntada=False, relleno=0, esperando=0.0):
         """Reconoce, decide quién habla, traduce y pone la voz en la fila.
         relleno = muestras del RELLENO_INICIO al principio: le sirven al reconocedor, pero NO
         a la huella de voz (con música o silencio ahí salían 32 personajes en vez de 23)."""
@@ -380,6 +431,7 @@ def main():
                 return   # ruido, grito o quejido: se queda el audio original
 
             # ¿Quién habla?
+            reloj_piezas = time.monotonic()
             voz_sola = frase[relleno:]
             duracion = len(voz_sola) / FRECUENCIA_MODELO
             if not config.PERSONAJES:
@@ -391,8 +443,11 @@ def main():
                 personaje, detalle = ultimo_personaje, "frase corta, se asume el anterior"
             ultimo_personaje = personaje
             voz = VOCES[personaje % len(VOCES)]
+            t_huella = time.monotonic() - reloj_piezas
 
+            reloj_piezas = time.monotonic()
             espanol = RESPUESTAS_CORTAS.get(limpio) or traducir(japones, segundos=duracion)
+            t_traducir = time.monotonic() - reloj_piezas
             # Sin letras (solo "¡!" o "..."), Piper no genera audio y truena con
             # "# channels not specified" (pasó 1 vez en sesion_2026-12-01_11-17)
             if not re.search(r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9]", espanol):
@@ -403,27 +458,51 @@ def main():
                 return   # pedazo de frase sin sentido: se queda el audio original
             saltadas, cortada = alcanzar_al_anime()
             rapidez = rapidez_segun_fila()
-            archivo = hablar(espanol, voz=voz, rapidez=rapidez)
+            # Por pedazos (comas y puntos): el primero suena en cuanto está listo y los demás
+            # se generan mientras tanto (ver partir_para_hablar en traducir.py)
+            pedazos = partir_para_hablar(espanol)
+            reloj_piezas = time.monotonic()
+            su_turno = None
+            for pedazo in pedazos:
+                with candado_voz:
+                    datos, frecuencia = hablar_en_memoria(pedazo, voz=voz, rapidez=rapidez)
+                if boton.pausa.is_set():
+                    return   # pusieron pausa mientras la traducíamos
+                if not len(datos):
+                    continue
+                if su_turno is None:
+                    t_voz = time.monotonic() - reloj_piezas
+                    # Atraso = cuánto tiempo pasó desde que el personaje terminó de hablar
+                    # (el último audio que recibimos + la pausa que espera el VAD)
+                    atraso = time.monotonic() - hora_bloque + MIN_SILENCIO
+                    # Pero antes de sonar, esta frase tiene que esperar a las que ya están en fila
+                    espera = segundos_en_fila()
+                su_turno = poner_en_fila(datos, frecuencia, su_turno)
+            if su_turno is None:
+                print(f"🔇 Piper no generó audio para: {espanol!r}\n")
+                return
+            t_voz_total = time.monotonic() - reloj_piezas
 
-            # Atraso = cuánto tiempo pasó desde que el personaje terminó de hablar
-            # (el último audio que recibimos + la pausa que espera el VAD)
-            atraso = time.monotonic() - hora_bloque + MIN_SILENCIO
-            # Pero antes de sonar, esta frase tiene que esperar a las que ya están en fila
-            espera = segundos_en_fila()
+            # Todo en un solo print: el hilo principal también imprime y no deben mezclarse
+            texto = ""
             if saltadas:
-                print(f"⏭️  Me salté {saltadas} frase(s) atrasada(s) para alcanzar al anime\n")
+                texto += f"⏭️  Me salté {saltadas} frase(s) atrasada(s) para alcanzar al anime\n\n"
             if cortada:
-                print("✂️  Corté una frase muy larga que seguía sonando, para alcanzar al anime\n")
+                texto += "✂️  Corté una frase muy larga que seguía sonando, para alcanzar al anime\n\n"
             if juntada:
-                print("🔗 Junté un pedazo con la frase que siguió")
+                texto += "🔗 Junté un pedazo con la frase que siguió\n"
             minuto, segundo = divmod(int(hora_bloque - inicio), 60)
-            print(f"🕐 {minuto}:{segundo:02d}   🎭 Personaje {personaje + 1} ({detalle}) → {voz}   "
-                  f"🎙️ {duracion:.1f} s")
-            print(f"🇯🇵 {japones}")
-            print(f"🇲🇽 {espanol}")
-            print(f"⏱️  Atraso: {atraso:.1f} s  +  fila: {espera:.1f} s  "
-                  f"=  se escucha {atraso + espera:.1f} s tarde  (voz x{rapidez})\n")
-            reproducir_en_bocinas(archivo)
+            texto += (f"🕐 {minuto}:{segundo:02d}   🎭 Personaje {personaje + 1} ({detalle}) → {voz}   "
+                      f"🎙️ {duracion:.1f} s\n"
+                      f"🇯🇵 {japones}\n"
+                      f"🇲🇽 {espanol}\n"
+                      f"⏱️  Atraso: {atraso:.1f} s  +  fila: {espera:.1f} s  "
+                      f"=  se escucha {atraso + espera:.1f} s tarde  (voz x{rapidez})\n"
+                      f"   (esperó {esperando:.1f} · huella {t_huella:.1f} · traducir {t_traducir:.1f}"
+                      f" · voz {t_voz:.1f} s"
+                      + (f"; {len(pedazos)} pedazos en {t_voz_total:.1f} s" if len(pedazos) > 1 else "")
+                      + ")\n")
+            print(texto)
         except Exception as error:
             # Si una frase falla, la saltamos y seguimos traduciendo las demás
             print(f"⚠️  Error con una frase, la salto: {error}\n")
@@ -445,6 +524,7 @@ def main():
     if como_pausar:
         print(f"⏯️  Para pausar o seguir: {como_pausar}\n")
     inicio = time.monotonic()   # para mostrar en qué minuto del capítulo va cada frase
+    threading.Thread(target=traductor_aparte, daemon=True).start()
     # Volumen de lo que llega (ANTES del volumen automático), minuto por minuto
     nivel_minuto, segundos_minuto, minutos_bajito = 0.0, 0.0, 0
     ultimo_aviso = -REPETIR_AVISO
@@ -518,7 +598,7 @@ def main():
             # ¿Ya terminó de hablar aunque siga sonando música o ruido?
             if not vad.is_speech_detected():
                 texto_en_curso, hora_cambio = "", reloj
-            elif reloj - ultima_revision >= REVISAR_CADA:
+            elif REVISAR_CADA and reloj - ultima_revision >= REVISAR_CADA:
                 ultima_revision = reloj
                 segmento = vad.current_segment
                 # Con el mismo relleno que tendrá al terminar, para que cortado_hasta coincida
@@ -565,7 +645,7 @@ def main():
                             japones = pedazo_texto + japones
                         juntada = True
                     else:
-                        procesar(pedazo, pedazo_bloque, pedazo_texto, relleno=pedazo_relleno)   # no tenía continuación: va solo
+                        mandar(pedazo, pedazo_bloque, pedazo_texto, relleno=pedazo_relleno)   # no tenía continuación: va solo
                     pedazo = None
 
                 if japones is None:
@@ -578,17 +658,20 @@ def main():
                     pedazo, pedazo_texto, pedazo_reloj, pedazo_bloque = frase, japones, reloj, hora_bloque
                     pedazo_relleno = relleno
                     continue
-                procesar(frase, hora_bloque, japones, juntada, relleno)
+                mandar(frase, hora_bloque, japones, juntada, relleno)
 
             # Si el pedazo se quedó solo (ya nadie está hablando), lo traducimos tal cual
             if (pedazo is not None and not vad.is_speech_detected()
                     and reloj - pedazo_reloj > ESPERA_PEDAZO):
-                procesar(pedazo, pedazo_bloque, pedazo_texto, relleno=pedazo_relleno)
+                mandar(pedazo, pedazo_bloque, pedazo_texto, relleno=pedazo_relleno)
                 pedazo = None
 
     # Terminó la grabación: dejamos que acabe de sonar el español que falta
     print("🏁 Se acabó la grabación\n")
-    while segundos_en_fila() > 0:
+    cola_frases.join()   # que se traduzca lo que faltaba
+    # Con margen: segundos_en_cola suma y resta decimales y puede quedar en 0.0000000001 aunque
+    # ya no falte nada (así se quedó esperando para siempre en la prueba del 2026-12-16)
+    while segundos_en_fila() > 0.05:
         time.sleep(0.2)
 
 

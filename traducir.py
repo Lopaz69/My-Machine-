@@ -1,16 +1,26 @@
+import os
 import re
 import time
+import warnings
 import wave
 from collections import deque
 
+import config   # antes que ctranslate2: ver OMP_WAIT_POLICY
+
+# En la Pi, los hilos de CTranslate2 (OpenMP) se quedan "dando vueltas" esperando trabajo y
+# le quitan núcleos a los demás modelos: con PASSIVE, opus-mt bajó de 1.35 a 0.65 s por
+# frase (medido el 2026-12-15). Tiene que ir antes de importar ctranslate2.
+if not config.EN_MAC and not config.EN_WINDOWS:
+    os.environ.setdefault("OMP_WAIT_POLICY", "PASSIVE")
+
 import numpy as np
+import onnxruntime
 import requests
 import sherpa_onnx
 import ctranslate2
 import transformers
 from piper import PiperVoice, SynthesisConfig
 
-import config
 import glosario
 from glosario import GLOSARIO, antes_de_traducir, despues_de_traducir, terminos_en, pistas_en
 
@@ -30,7 +40,7 @@ def cargar_reconocedor():
             tokens=f"{CARPETA_SENSEVOICE}/tokens.txt",
             language="ja",
             use_itn=True,      # pone puntuación (、。？): ayuda a partir las oraciones
-            num_threads=4,
+            num_threads=config.HILOS or 4,
         )
     return sherpa_onnx.OfflineRecognizer.from_transducer(
         encoder=f"{CARPETA_MODELO}/encoder-epoch-99-avg-1.int8.onnx",
@@ -61,10 +71,32 @@ def entender(reconocedor, frecuencia, muestras):
     return ESPACIOS.sub("", stream.result.text).strip()
 
 
-# ---------- PIEZA 2: TRADUCIR (NLLB + glosario) ----------
-nllb = ctranslate2.Translator(config.CARPETA_NLLB)   # 600M o 1.3B: ver config.py
-# El tokenizador va guardado en la carpeta del proyecto: la Pi no necesita internet
-nllb_tok = transformers.AutoTokenizer.from_pretrained("nllb-600m/tokenizador", src_lang="jpn_Jpan")
+# ---------- PIEZA 2: TRADUCIR (NLLB u opus-mt + glosario) ----------
+# Cada traductor se carga solo si se usa: en la Pi (opus-mt) NLLB ocuparía memoria de más
+nllb = nllb_tok = opus = opus_tok = None
+warnings.filterwarnings("ignore", message="Recommended: pip install sacremoses")   # opus-mt
+
+
+def cargar_nllb():
+    global nllb, nllb_tok
+    if nllb is None:
+        nllb = ctranslate2.Translator(config.CARPETA_NLLB, intra_threads=config.HILOS or 0)   # 600M o 1.3B: ver config.py
+    if nllb_tok is None:
+        # El tokenizador va guardado en la carpeta del proyecto: la Pi no necesita internet
+        nllb_tok = transformers.AutoTokenizer.from_pretrained("nllb-600m/tokenizador", src_lang="jpn_Jpan")
+
+
+def cargar_opus():
+    global opus, opus_tok
+    if opus is None:
+        opus = ctranslate2.Translator(config.CARPETA_OPUS, intra_threads=config.HILOS or 0)
+        opus_tok = transformers.AutoTokenizer.from_pretrained(f"{config.CARPETA_OPUS}/tokenizador")
+
+
+if config.MOTOR == "opus":
+    cargar_opus()
+else:
+    cargar_nllb()   # con "qwen" también: es su respaldo si Ollama falla
 
 
 # El reconocedor no pone puntos, así que a veces junta 2 oraciones en una
@@ -94,7 +126,7 @@ def partir_frase(texto):
 # ---------- Qwen (modelo de lenguaje local en Ollama) ----------
 # Traduce mucho mejor que NLLB el habla informal y las frases largas (ver 9_comparar_llm.py),
 # pero tarda ~1.5 s por frase. Si Ollama falla, usamos NLLB como respaldo.
-MOTOR = config.MOTOR       # "qwen" (Ollama) o "nllb": ver config.py
+MOTOR = config.MOTOR       # "qwen" (Ollama), "nllb" u "opus": ver config.py
 MODELO_LLM = "gemma3:4b"   # antes qwen2.5:7b: misma velocidad (~1 s), pero Gemma suena más
                             # a doblaje, no mete inglés y usa menos memoria (10_comparar_modelos.py)
 URL_OLLAMA = "http://localhost:11434/api/chat"
@@ -251,12 +283,32 @@ def traducir(texto_japones, segundos=None):
     # (Probado 2026-12-07: traducir los pedazos juntos en una sola llamada NO fue más rápido
     # y cambiaba 2-4 de 81 traducciones, así que siguen uno por uno)
     pedazos = partir_frase(limpio)
+    traducir_uno = traducir_pedazo_opus if MOTOR == "opus" else traducir_pedazo
     if len(pedazos) > 1:
-        return " ".join(traducir_pedazo(p) for p in pedazos)
-    return traducir_pedazo(limpio)
+        return " ".join(traducir_uno(p) for p in pedazos)
+    return traducir_uno(limpio)
+
+
+def traducir_pedazo_opus(texto_japones):
+    """opus-mt: unas 8 veces más rápido que NLLB en la Pi. Los nombres van como números."""
+    cargar_opus()
+    marcas = []
+    texto = antes_de_traducir(texto_japones, marcas)
+    tokens = opus_tok.convert_ids_to_tokens(opus_tok.encode(texto))
+    resultado = opus.translate_batch(
+        [tokens],
+        beam_size=config.OPUS_BEAM,
+        repetition_penalty=1.2,
+        no_repeat_ngram_size=3,
+        max_decoding_length=len(tokens) * 3 + 10,
+    )
+    salida = resultado[0].hypotheses[0]
+    espanol = opus_tok.decode(opus_tok.convert_tokens_to_ids(salida), skip_special_tokens=True)
+    return despues_de_traducir(espanol, marcas)
 
 
 def traducir_pedazo(texto_japones):
+    cargar_nllb()
     texto = antes_de_traducir(texto_japones)
     tokens = nllb_tok.convert_ids_to_tokens(nllb_tok.encode(texto))
     resultado = nllb.translate_batch(
@@ -279,18 +331,70 @@ def traducir_pedazo(texto_japones):
 voces_cargadas = {}
 
 
+def separar_voz(voz):
+    """"es_ES-sharvard-medium:F" → ("es_ES-sharvard-medium", "F"). Algunos modelos traen varios
+    hablantes (sharvard: un hombre "M" y una mujer "F"); sin ":" se usa el único que trae."""
+    modelo, _, hablante = voz.partition(":")
+    return modelo, hablante or None
+
+
 def cargar_voz(voz):
-    if voz not in voces_cargadas:
-        voces_cargadas[voz] = PiperVoice.load(f"{voz}.onnx")
-    return voces_cargadas[voz]
+    modelo, _ = separar_voz(voz)   # los hablantes de un mismo modelo lo comparten
+    if modelo not in voces_cargadas:
+        voces_cargadas[modelo] = PiperVoice.load(f"{modelo}.onnx")
+        if config.HILOS:
+            # Piper no deja escoger los núcleos al cargar: le cambiamos la sesión (ver config.HILOS)
+            opciones = onnxruntime.SessionOptions()
+            opciones.intra_op_num_threads, opciones.inter_op_num_threads = config.HILOS, 1
+            # Que sus hilos no se queden "dando vueltas" al terminar: estorban al reconocedor
+            opciones.add_session_config_entry("session.intra_op.allow_spinning", "0")
+            voces_cargadas[modelo].session = onnxruntime.InferenceSession(
+                f"{modelo}.onnx", sess_options=opciones, providers=["CPUExecutionProvider"])
+    return voces_cargadas[modelo]
+
+
+def ajustes_de_voz(voz, rapidez):
+    """Qué hablante del modelo y qué tan rápido. rapidez 1.0 = normal; 1.3 = 30 % más rápido
+    (Piper lo llama "length_scale", al revés)."""
+    _, hablante = separar_voz(voz)
+    numero = cargar_voz(voz).config.speaker_id_map[hablante] if hablante else None
+    return SynthesisConfig(speaker_id=numero, length_scale=1.0 / rapidez)
 
 
 def hablar(texto, salida="voz_es.wav", voz=VOZ, rapidez=1.0):
-    # rapidez 1.0 = normal; 1.3 = 30 % más rápido (Piper lo llama "length_scale", al revés)
-    config = SynthesisConfig(length_scale=1.0 / rapidez)
     with wave.open(salida, "wb") as archivo:
-        cargar_voz(voz).synthesize_wav(texto, archivo, syn_config=config)
+        cargar_voz(voz).synthesize_wav(texto, archivo, syn_config=ajustes_de_voz(voz, rapidez))
     return salida
+
+
+# Pedazos de lo que se va a decir: en la Pi, Piper tarda ~0.43 s por cada segundo de voz, y
+# una frase larga (9 s de voz) tardaba 4 s en estar lista. Partida en comas y puntos, el primer
+# pedazo sale en 1.8 s y los demás se generan mientras suena el anterior (medido 2026-12-16).
+PEDAZO_MINIMO = 12   # letras: pedazos más cortos se pegan al de al lado ("Por cierto," + ...)
+
+
+def partir_para_hablar(texto):
+    """Parte el texto en oraciones y comas, sin pedazos de menos de PEDAZO_MINIMO letras.
+    Solo corta donde hay un signo seguido de espacio, así "3:00" o "007" no se parten."""
+    pedazos, desde = [], 0
+    for corte in [m.end() for m in re.finditer(r"[,;:.!?…]+\s+", texto)] + [len(texto)]:
+        pedazo, desde = texto[desde:corte].strip(), corte
+        if not pedazo:
+            continue
+        if pedazos and (len(pedazos[-1]) < PEDAZO_MINIMO or len(pedazo) < PEDAZO_MINIMO):
+            pedazos[-1] += " " + pedazo
+        else:
+            pedazos.append(pedazo)
+    return pedazos
+
+
+def hablar_en_memoria(texto, voz=VOZ, rapidez=1.0):
+    """Como hablar(), pero sin archivo: devuelve (muestras int16, frecuencia)."""
+    voz_cargada = cargar_voz(voz)
+    ajustes = ajustes_de_voz(voz, rapidez)
+    trozos = [c.audio_int16_array for c in voz_cargada.synthesize(texto, syn_config=ajustes)]
+    muestras = np.concatenate(trozos) if trozos else np.zeros(0, dtype=np.int16)
+    return muestras, voz_cargada.config.sample_rate
 
 
 # ---------- PROGRAMA PRINCIPAL ----------

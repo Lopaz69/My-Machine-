@@ -87,8 +87,17 @@ def ordenado_por_largo():
     return sorted(GLOSARIO.items(), key=lambda par: len(par[0]), reverse=True)
 
 
-def antes_de_traducir(texto):
-    """Cambia los términos en japonés por su romaji, con espacios alrededor."""
+# Marcas para opus-mt (el traductor de la Pi): el romaji lo cambia por otras palabras
+# ("Itadori" → "Haadori", "Ostania" → "Oceanía"), pero los números los deja igual.
+# En 180 frases de los registros salieron bien 169 de 204 términos con números y solo 31 con
+# romaji (2026-12-15). De 3 cifras para que no les ponga coma de miles.
+MARCAS = ["703", "804", "905", "306", "407", "508", "609", "201"]
+
+
+def antes_de_traducir(texto, marcas=None):
+    """Cambia los términos en japonés por su romaji, con espacios alrededor.
+    Para opus-mt se pasa una lista vacía en `marcas`: los términos van como números
+    (MARCAS) y en la lista queda [(número, español)] para despues_de_traducir."""
     for muletilla in LIMPIAR:
         texto = texto.replace(muletilla, "")
     for patron, cambio, excepto in REESCRIBIR:   # 払えない → 除霊できない (ver glosarios/jjk.py)
@@ -97,7 +106,17 @@ def antes_de_traducir(texto):
     for i, palabra in enumerate(PROTEGIDAS):     # las escondemos un momento...
         texto = texto.replace(palabra, f"⟦{i}⟧")
     for japones, (romaji, espanol) in ordenado_por_largo():
-        texto = texto.replace(japones, f" {romaji} ")
+        if japones not in texto:
+            continue
+        cambio = romaji
+        if marcas is not None:
+            usada = next((numero for numero, e in marcas if e == espanol), None)
+            libres = [m for m in MARCAS if m not in texto and m not in dict(marcas)]
+            if usada or libres:     # si se acaban las marcas, el resto va en romaji
+                cambio = usada or libres[0]
+                if not usada:
+                    marcas.append((cambio, espanol))
+        texto = texto.replace(japones, f" {cambio} ")
     for i, palabra in enumerate(PROTEGIDAS):     # ...y las regresamos
         texto = texto.replace(f"⟦{i}⟧", palabra)
     return " ".join(texto.split())
@@ -119,8 +138,10 @@ def terminos_en(texto):
     return [(r, espanol_de[r]) for r in hallados]
 
 
-def despues_de_traducir(texto):
-    """Cambia el romaji por su versión en español (sin importar mayúsculas)."""
+def despues_de_traducir(texto, marcas=()):
+    """Cambia el romaji (o los números de `marcas`, con opus-mt) por su versión en español."""
+    for numero, espanol in marcas:
+        texto = re.sub(rf"(?<!\d){numero}(?!\d)", espanol, texto)
     # Ordenado por el largo del romaji: así "Jutsushiki" se cambia antes que "Jutsushi"
     for romaji, espanol in sorted({r: e for r, e in GLOSARIO.values()}.items(),
                                   key=lambda par: len(par[0]), reverse=True):

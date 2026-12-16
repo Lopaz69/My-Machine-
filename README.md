@@ -54,6 +54,7 @@ link **privado** y se descomprime **dentro** de la carpeta del proyecto (en la P
 | `nllb-1.3b/`, `nllb-600m/` | Traductor NLLB en formato CTranslate2 int8 | `ct2-transformers-converter --model facebook/nllb-200-distilled-1.3B --output_dir nllb-1.3b --quantization int8` (igual con `-600M`) |
 | `nllb-600m/tokenizador/` | Tokenizador de NLLB, para no necesitar internet | `AutoTokenizer.from_pretrained("facebook/nllb-200-distilled-600M").save_pretrained(...)` |
 | `es_MX-claude-high.onnx`, `es_MX-ald-medium.onnx`, `es_AR-daniela-high.onnx`, `es_ES-davefx-medium.onnx` | Voces de Piper (sus `.json` sí están aquí) | Voces de Piper (rhasspy/piper-voices) |
+| `es_ES-sharvard-medium.onnx` | Voz de Piper para la Pi: su hablante mujer (`F`) va en lugar de `es_AR-daniela-high`, que en la Pi es muy lenta (ver `VOCES` en `config.py`). Licencia CC BY 3.0: corpus Sharvard, Universidad de Edimburgo | Voces de Piper (rhasspy/piper-voices) |
 
 En la Mac, además: `ollama pull gemma3:4b`.
 

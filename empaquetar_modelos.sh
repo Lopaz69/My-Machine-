@@ -7,8 +7,8 @@
 #   Pi / Linux:  unzip modelos_traductoranime.zip
 #   Windows:     clic derecho → Extraer todo… → la carpeta del proyecto
 #
-# Solo lleva lo que usa el programa hoy (~2.4 GB). Lo viejo (ReazonSpeech, Opus, el
-# SenseVoice sin comprimir) se queda fuera: son otros ~2.5 GB que nadie necesita copiar.
+# Solo lleva lo que usa el programa hoy (~2.5 GB). Lo viejo (ReazonSpeech, opus ja-en y en-es,
+# el SenseVoice sin comprimir) se queda fuera: son otros ~2.5 GB que nadie necesita copiar.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -19,9 +19,11 @@ NECESARIOS=(
     sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/model.int8.onnx  # reconocedor
     sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/tokens.txt
     nllb-600m                                                           # traductor (y su tokenizador)
+    opus-ja-es                                                          # traductor de la Pi (y su tokenizador)
     # Voces de Piper. Sus .onnx.json NO van: ya vienen en GitHub, y si van en los dos lados
     # el descompresor pregunta si los reemplaza
     es_MX-claude-high.onnx es_MX-ald-medium.onnx es_AR-daniela-high.onnx es_ES-davefx-medium.onnx
+    es_ES-sharvard-medium.onnx   # en la Pi, en lugar de daniela (ver VOCES en config.py)
 )
 OPCIONALES=(
     nllb-1.3b    # traductor de la Pi y Windows; sin él usan NLLB 600M
