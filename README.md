@@ -2,7 +2,8 @@
 
 Dobla al español, en vivo y con voz, el anime japonés que se ve en una tele. Escucha el audio,
 lo pasa a texto, lo traduce y lo dice en español con una voz distinta para cada personaje,
-unos 2 a 3 segundos después del original. Todo corre en el equipo, sin internet ni pagos.
+unos 2 segundos después del original en la Mac y unos 6 en la Raspberry Pi 4. Todo corre en
+el equipo, sin internet ni pagos.
 
 - **Equipo final:** Raspberry Pi 4 Model B de 4 GB, conectada a la tele por un adaptador de audio USB.
 - **Pruebas:** Mac (escuchando Crunchyroll por BlackHole) o Windows (por VB-CABLE).
@@ -11,14 +12,18 @@ unos 2 a 3 segundos después del original. Todo corre en el equipo, sin internet
 
 1. **Audio:** BlackHole en la Mac, VB-CABLE en Windows o el adaptador USB en la Pi (`dispositivos.py`, `config.py`).
 2. **Detector de voz:** Silero VAD decide dónde empieza y termina cada frase.
-3. **Reconocedor:** SenseVoice pasa el japonés a texto (~0.1 s por frase).
+3. **Reconocedor:** SenseVoice pasa el japonés a texto (~0.1 s por frase en la Mac, ~2 s en la Pi).
 4. **Personajes:** CAM++ saca una huella de voz para darle a cada personaje siempre la misma voz.
 5. **Glosario:** nombres y términos de la serie (`glosarios/general.py` + uno por serie). Con
    `SERIE = "auto"` el programa reconoce la serie por los nombres que oye y activa su glosario;
    una serie sin glosario se queda con el general.
-6. **Traductor:** Gemma 3 4B en Ollama (Mac) o NLLB 1.3B (Windows y Raspberry Pi).
+6. **Traductor:** Gemma 3 4B en Ollama (Mac), NLLB (Windows) u opus-mt japonés → español
+   (Raspberry Pi: el único lo bastante rápido ahí; los nombres del glosario le llegan como
+   números para que no los cambie). En la Pi, la huella, la traducción y la voz van en un hilo
+   aparte: mientras se traduce una frase, ya se reconoce la siguiente.
 7. **Modo niños:** cambia groserías por palabras suaves (`modo_ninos.py`).
-8. **Voz:** Piper lee la traducción con una de cuatro voces en español.
+8. **Voz:** Piper lee la traducción con una de cuatro voces en español, por pedazos (comas y
+   puntos): el primero suena en cuanto está listo.
 
 ## Archivos
 
@@ -53,6 +58,8 @@ link **privado** y se descomprime **dentro** de la carpeta del proyecto (en la P
 | `3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx` | Huella de voz | Modelos de sherpa-onnx (k2-fsa) |
 | `nllb-1.3b/`, `nllb-600m/` | Traductor NLLB en formato CTranslate2 int8 | `ct2-transformers-converter --model facebook/nllb-200-distilled-1.3B --output_dir nllb-1.3b --quantization int8` (igual con `-600M`) |
 | `nllb-600m/tokenizador/` | Tokenizador de NLLB, para no necesitar internet | `AutoTokenizer.from_pretrained("facebook/nllb-200-distilled-600M").save_pretrained(...)` |
+| `opus-ja-es/` | Traductor de la Pi: opus-mt japonés → español en formato CTranslate2 int8 (78 MB) | `ct2-transformers-converter --model Helsinki-NLP/opus-mt-ja-es --output_dir opus-ja-es --quantization int8` |
+| `opus-ja-es/tokenizador/` | Tokenizador de opus-mt, para no necesitar internet | `AutoTokenizer.from_pretrained("Helsinki-NLP/opus-mt-ja-es").save_pretrained(...)` |
 | `es_MX-claude-high.onnx`, `es_MX-ald-medium.onnx`, `es_AR-daniela-high.onnx`, `es_ES-davefx-medium.onnx` | Voces de Piper (sus `.json` sí están aquí) | Voces de Piper (rhasspy/piper-voices) |
 | `es_ES-sharvard-medium.onnx` | Voz de Piper para la Pi: su hablante mujer (`F`) va en lugar de `es_AR-daniela-high`, que en la Pi es muy lenta (ver `VOCES` en `config.py`). Licencia CC BY 3.0: corpus Sharvard, Universidad de Edimburgo | Voces de Piper (rhasspy/piper-voices) |
 
@@ -96,11 +103,15 @@ bash instalar_pi.sh --arrancar-solo   # que arranque solo al prender la Pi
 journalctl -u traductor -f            # ver qué está haciendo
 ```
 
-Si `15_medir_piezas.py` dice que la voz llega con más de ~3 s de atraso, en `config.py` se
-puede, de menos a más cambio: poner `NLLB_BEAM = 1`, usar `CARPETA_NLLB = "nllb-600m"` (más
-rápido, traduce peor) o `PERSONAJES = False` (una sola voz). El programa usa 2.8 GB de memoria
-con NLLB 1.3B y 2.1 GB con 600M, así que cabe en la Pi de 4 GB. La voz sale por el adaptador
-USB y, si no tiene salida, por el conector de 3.5 mm de la Pi.
+En la Pi traduce opus-mt si está la carpeta `opus-ja-es/` (menos de 1 s por frase); si no,
+NLLB 600M, que funciona pero tarda de 5 a 7 s por frase. En una prueba de 13 min (diciembre 2026) la voz en español se escuchó
+en promedio 6 s después del japonés, sin errores. Si va lenta, en `config.py`: `OPUS_BEAM = 1`
+(un poco más rápido) o `PERSONAJES = False` (una sola voz, sin huella de voz). `HILOS = 2`
+reparte los 4 núcleos entre el reconocedor y lo demás (con 4 y 4 se estorbaban). En la Pi no se
+usa la voz `es_AR-daniela-high` (ahí tarda más de lo que dura lo que dice): va la mujer de
+`es_ES-sharvard-medium`. En las pruebas la Pi llegó a 76-83 °C y desde 80 °C se frena:
+necesita disipador y ventilador. La voz sale por el adaptador USB y, si no tiene salida, por el conector de
+3.5 mm de la Pi.
 
 La Pi avisa por la bocina si no encuentra el adaptador de audio o si el audio de la tele
 llega muy bajito. Un toque al botón de pausa detiene el doblaje y otro lo reanuda (en la Mac o
