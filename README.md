@@ -30,7 +30,10 @@ el equipo, sin internet ni pagos.
 | Archivo | Para qué |
 | --- | --- |
 | `8_personajes.py` | El traductor completo en vivo. Con una grabación como argumento, la usa en lugar del audio en vivo |
+| `episodio.py` | Reproduce un episodio guardado (video o audio) y lo dobla al mismo tiempo, con la voz justo donde habla cada personaje |
+| `ver.sh` | El comando `ver` de la Pi: abre un episodio guardado con `episodio.py` |
 | `traducir.py` | Carga el reconocedor, el traductor y las voces |
+| `idiomas.py` | Los otros idiomas (español, inglés y japonés) y la traducción en dos pasos de `episodio.py` |
 | `config.py` | Lo que cambia entre Mac y Pi, la serie, el modo niños |
 | `dispositivos.py` | Encuentra y abre la entrada y la salida de audio |
 | `glosario.py`, `glosarios/` | Glosario general y uno por serie: `jjk`, `spy_family`, `demon_slayer`, `my_hero_academia`, `one_piece`, `naruto`, `dragon_ball`, `frieren`, `blue_lock`. Detecta la serie sola |
@@ -47,7 +50,7 @@ el equipo, sin internet ni pagos.
 ## Modelos (no vienen en el repositorio)
 
 Pesan varios GB, así que se copian aparte. En la Mac, `bash empaquetar_modelos.sh` junta solo
-los necesarios en `modelos_traductoranime.zip` (2.5 GB). Ese archivo se pasa por USB o por un
+los necesarios en `modelos_traductoranime.zip` (unos 3 GB). Ese archivo se pasa por USB o por un
 link **privado** y se descomprime **dentro** de la carpeta del proyecto (en la Pi:
 `unzip modelos_traductoranime.zip`). Lo que lleva:
 
@@ -60,6 +63,8 @@ link **privado** y se descomprime **dentro** de la carpeta del proyecto (en la P
 | `nllb-600m/tokenizador/` | Tokenizador de NLLB, para no necesitar internet | `AutoTokenizer.from_pretrained("facebook/nllb-200-distilled-600M").save_pretrained(...)` |
 | `opus-ja-es/` | Traductor de la Pi: opus-mt japonés → español en formato CTranslate2 int8 (78 MB) | `ct2-transformers-converter --model Helsinki-NLP/opus-mt-ja-es --output_dir opus-ja-es --quantization int8` |
 | `opus-ja-es/tokenizador/` | Tokenizador de opus-mt, para no necesitar internet | `AutoTokenizer.from_pretrained("Helsinki-NLP/opus-mt-ja-es").save_pretrained(...)` |
+| `fugumt-ja-en/`, `opus-en-es/` (con su `tokenizador/`) | Traducción en dos pasos (japonés → inglés → español) para `episodio.py`: más lenta, pero conserva mejor los nombres. FuguMT es CC BY-SA 4.0 | `staka/fugumt-ja-en` y `Helsinki-NLP/opus-mt-en-es`, convertidos igual que `opus-ja-es` |
+| `sherpa-onnx-nemo-fast-conformer-ctc-es-1424-int8/`, `sherpa-onnx-whisper-tiny/`, `opus-es-en/`, `fugumt-en-ja/`, `en_US-lessac-medium.onnx`, `ja_JP-hi_fi_captain-medium.onnx` | Los otros idiomas del menú de `8_personajes.py`. La voz japonesa es CC BY-NC-SA 4.0 (solo uso no comercial) | Modelos de sherpa-onnx, `Helsinki-NLP/opus-mt-es-en`, `staka/fugumt-en-ja` y voces de Piper |
 | `es_MX-claude-high.onnx`, `es_MX-ald-medium.onnx`, `es_AR-daniela-high.onnx`, `es_ES-davefx-medium.onnx` | Voces de Piper (sus `.json` sí están aquí) | Voces de Piper (rhasspy/piper-voices) |
 | `es_ES-sharvard-medium.onnx` | Voz de Piper para la Pi: su hablante mujer (`F`) va en lugar de `es_AR-daniela-high`, que en la Pi es muy lenta (ver `VOCES` en `config.py`). Licencia CC BY 3.0: corpus Sharvard, Universidad de Edimburgo | Voces de Piper (rhasspy/piper-voices) |
 
@@ -110,8 +115,40 @@ en promedio 6 s después del japonés, sin errores. Si va lenta, en `config.py`:
 reparte los 4 núcleos entre el reconocedor y lo demás (con 4 y 4 se estorbaban). En la Pi no se
 usa la voz `es_AR-daniela-high` (ahí tarda más de lo que dura lo que dice): va la mujer de
 `es_ES-sharvard-medium`. En las pruebas la Pi llegó a 76-83 °C y desde 80 °C se frena:
-necesita disipador y ventilador. La voz sale por el adaptador USB y, si no tiene salida, por el conector de
-3.5 mm de la Pi.
+necesita disipador y ventilador. La voz en español sale siempre por el conector de 3.5 mm
+(auxiliar) de la Pi, a una bocina; el adaptador USB es solo para que entre el audio de la tele
+(la Pi no tiene entrada de audio).
+
+**Ver un episodio guardado, con imagen (Raspberry Pi con pantalla por HDMI)**
+
+Los episodios van en la carpeta `episodios/`. En la Pi se escribe, desde cualquier carpeta:
+
+```
+ver                                  el primer episodio de episodios/
+ver "episodios/Blue Lock 1.mp4"      otro episodio
+ver vivo                             volver a traducirlo en ese momento
+```
+
+`ver` lo instala `instalar_pi.sh` (es `ver.sh`); sin él:
+`.venv/bin/python episodio.py "episodios/Blue Lock 1.mp4"`. La imagen sale por HDMI y las voces
+por el conector de 3.5 mm. No necesita internet ni el adaptador USB. Enter (o el botón) pausa y
+Ctrl + C sale. Si el nombre del archivo trae el de la serie, usa su glosario.
+
+La primera vez, como el archivo ya está completo, el traductor va adelante de la imagen y la voz
+en español cae justo cuando habla el personaje; si la Pi no alcanza, la imagen espera sola y
+sigue. Al terminar, las voces se guardan junto al video (`Blue Lock 1.ja-es.npz`, que no se sube
+a GitHub) y las siguientes veces empieza en unos 4 s, sin traducir de nuevo, sin pausas y sin
+calentar la Pi. Después de cambiar el glosario hay que traducirlo otra vez: `ver vivo`.
+
+Medido en la Pi 4 con el cap. 1 de Blue Lock (2026-12-17): traduciendo en ese momento tarda
+1.5 min en empezar y los primeros 7 min salen sin pausas; después, con diálogo seguido, la imagen
+se detiene a ratos para esperar al traductor (en 7:33, en 8:08...) y la Pi llegó a 82 °C. Con el
+doblaje guardado solo reproduce el video y bajó a 62-67 °C. Para que la Pi trabaje menos,
+conviene un video de 720p:
+
+```
+ffmpeg -i original.mp4 -map 0:v:0 -map 0:a -vf scale=-2:720 -c:v libx264 -crf 22 -pix_fmt yuv420p -c:a copy "episodios/Blue Lock 1.mp4"
+```
 
 La Pi avisa por la bocina si no encuentra el adaptador de audio o si el audio de la tele
 llega muy bajito. Un toque al botón de pausa detiene el doblaje y otro lo reanuda (en la Mac o
@@ -119,8 +156,9 @@ Windows, Enter en la terminal).
 
 ## Pruebas
 
-Las grabaciones de capítulos y los registros de las pruebas no están en el repositorio: tienen
-derechos de autor y solo se usan para pruebas internas. Para probar con una serie nueva:
+Las grabaciones, los episodios (`episodios/`) y los registros de las pruebas no están en el
+repositorio: tienen derechos de autor y solo se usan para pruebas internas. Para probar con una
+serie nueva:
 
 ```
 python grabar.py <nombre_de_la_serie>

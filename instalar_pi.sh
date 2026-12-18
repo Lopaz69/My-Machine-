@@ -20,6 +20,9 @@ $SUDO apt-get install -y -qq python3 python3-venv python3-pip libportaudio2 > /d
 $SUDO apt-get install -y -qq python3-gpiozero python3-lgpio > /dev/null 2>&1 \
     || echo "   (sin paquetes de GPIO: el botón de pausa no va a funcionar en este equipo)"
 
+# mpv y ffmpeg: ver un episodio guardado, con imagen y doblaje (episodio.py)
+$SUDO apt-get install -y -qq mpv ffmpeg > /dev/null
+
 echo "🐍 Entorno de Python (.venv)..."
 if [ ! -x .venv/bin/python ]; then
     # --system-site-packages: para que el .venv vea gpiozero y lgpio del sistema
@@ -27,6 +30,24 @@ if [ ! -x .venv/bin/python ]; then
 fi
 .venv/bin/pip install -q --upgrade pip
 .venv/bin/pip install -q -r requirements.txt
+
+# Al entrar a la Pi (con teclado o por ssh), ya en la carpeta del proyecto y con el .venv activo:
+# basta con escribir  python 8_personajes.py. Se agrega una sola vez a ~/.bashrc del usuario.
+# (Sin esto, "python" era el del sistema y decía que no estaba numpy.)
+if [ "$(id -u)" -ne 0 ] && ! grep -q "TraductorAnime: al entrar" ~/.bashrc 2>/dev/null; then
+    echo "🖥️  Al entrar a la Pi: carpeta del proyecto y entorno activo (~/.bashrc)..."
+    cat >> ~/.bashrc <<BASHRC
+
+# TraductorAnime: al entrar, ya en la carpeta del proyecto y con su entorno (.venv) activo
+if [ -z "\${VIRTUAL_ENV:-}" ] && [ -f "$(pwd)/.venv/bin/activate" ]; then
+    cd "$(pwd)" && source .venv/bin/activate
+fi
+BASHRC
+fi
+
+# El comando "ver" (ver.sh): un episodio guardado, con imagen y doblaje, desde cualquier carpeta
+chmod +x ver.sh
+$SUDO ln -sf "$(pwd)/ver.sh" /usr/local/bin/ver
 
 echo "🔎 Revisando los modelos (se copian junto con la carpeta del proyecto)..."
 FALTAN=0
@@ -43,6 +64,8 @@ do
 done
 # En la Pi traduce opus-mt; NLLB solo sirve para comparar (15_medir_piezas.py): es ~7 veces más lento
 [ -e nllb-600m/model.bin ] || echo "   (opcional) no está nllb-600m/: 15_medir_piezas.py solo medirá opus-mt"
+{ [ -e fugumt-ja-en/model.bin ] && [ -e opus-en-es/model.bin ]; } \
+    || echo "   (opcional) no están fugumt-ja-en/ y opus-en-es/: episodio.py traducirá un poco peor"
 [ -e es_ES-sharvard-medium.onnx ] || echo "   (opcional) no está es_ES-sharvard-medium.onnx: habrá 3 voces en vez de 4"
 
 echo "🧪 Probando que todo se importe..."

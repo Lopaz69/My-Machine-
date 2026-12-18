@@ -7,8 +7,8 @@
 #   Pi / Linux:  unzip modelos_traductoranime.zip
 #   Windows:     clic derecho → Extraer todo… → la carpeta del proyecto
 #
-# Solo lleva lo que usa el programa hoy (~2.5 GB). Lo viejo (ReazonSpeech, opus ja-en y en-es,
-# el SenseVoice sin comprimir) se queda fuera: son otros ~2.5 GB que nadie necesita copiar.
+# Solo lleva lo que usa el programa hoy (~3 GB). Lo viejo (ReazonSpeech, opus ja-en, el
+# SenseVoice sin comprimir) se queda fuera: son otros ~2.5 GB que nadie necesita copiar.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -26,7 +26,11 @@ NECESARIOS=(
     es_ES-sharvard-medium.onnx   # en la Pi, en lugar de daniela (ver VOCES en config.py)
 )
 OPCIONALES=(
-    nllb-1.3b    # traductor de la Pi y Windows; sin él usan NLLB 600M
+    nllb-1.3b    # traductor de Windows; sin él usa NLLB 600M
+    fugumt-ja-en opus-en-es    # mejor traducción para los episodios guardados (episodio.py)
+    # Los otros idiomas del menú de 8_personajes.py (idiomas.py)
+    sherpa-onnx-nemo-fast-conformer-ctc-es-1424-int8 sherpa-onnx-whisper-tiny
+    opus-es-en fugumt-en-ja ja_JP-hi_fi_captain-medium.onnx en_US-lessac-medium.onnx
 )
 
 for m in "${NECESARIOS[@]}"; do
@@ -39,7 +43,8 @@ done
 
 rm -f "$SALIDA"
 echo "📦 Armando $SALIDA..."
-# -0 = sin comprimir: los modelos casi no se comprimen y así tarda segundos, no minutos
-zip -0 -r -q "$SALIDA" "${INCLUIR[@]}" -x '*.DS_Store'
+# Comprimido: tarda unos minutos, pero los modelos sí se achican (medido 2026-12-16: SenseVoice
+# 33 %, opus-mt 16 %, voces 7 %) y así el paquete cabe en una USB más chica
+zip -r -q "$SALIDA" "${INCLUIR[@]}" -x '*.DS_Store'
 echo "✅ Listo: $(du -h "$SALIDA" | cut -f1) en $SALIDA"
 echo "   Cópialo a la carpeta del proyecto en el otro equipo y descomprímelo ahí."

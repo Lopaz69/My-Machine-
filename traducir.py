@@ -1,17 +1,10 @@
-import os
 import re
 import time
 import warnings
 import wave
 from collections import deque
 
-import config   # antes que ctranslate2: ver OMP_WAIT_POLICY
-
-# En la Pi, los hilos de CTranslate2 (OpenMP) se quedan "dando vueltas" esperando trabajo y
-# le quitan núcleos a los demás modelos: con PASSIVE, opus-mt bajó de 1.35 a 0.65 s por
-# frase (medido el 2026-12-15). Tiene que ir antes de importar ctranslate2.
-if not config.EN_MAC and not config.EN_WINDOWS:
-    os.environ.setdefault("OMP_WAIT_POLICY", "PASSIVE")
+import config   # antes que ctranslate2 y transformers: trae sus ajustes (OMP_WAIT_POLICY)
 
 import numpy as np
 import onnxruntime
@@ -22,6 +15,7 @@ import transformers
 from piper import PiperVoice, SynthesisConfig
 
 import glosario
+import idiomas
 from glosario import GLOSARIO, antes_de_traducir, despues_de_traducir, terminos_en, pistas_en
 
 # "sensevoice" o "reazon". Con 12_comparar_reconocedores.py, en el cap. 1 de JJK,
@@ -64,11 +58,20 @@ def leer_wav(ruta):
     return frecuencia, muestras
 
 
-def entender(reconocedor, frecuencia, muestras):
+def entender(reconocedor, frecuencia, muestras, idioma=None):
+    """Sin `idioma` (anime): devuelve el texto en japonés.
+    Con idioma "ja", "es", "en" o "auto": devuelve (texto, idioma que se habló)."""
+    if idioma == "es" or (idioma == "auto" and idiomas.es_espanol(frecuencia, muestras)):
+        return idiomas.entender_espanol(frecuencia, muestras), "es"   # SenseVoice no sabe español
     stream = reconocedor.create_stream()
     stream.accept_waveform(frecuencia, muestras)
     reconocedor.decode_stream(stream)
-    return ESPACIOS.sub("", stream.result.text).strip()
+    texto = stream.result.text.strip()
+    if idioma == "auto":     # SenseVoice escribe el inglés en letras latinas: así se distinguen
+        idioma = "ja" if idiomas.JAPONES.search(texto) else "en"
+    if idioma != "en":
+        texto = ESPACIOS.sub("", texto)
+    return texto if idioma is None else (texto, idioma)
 
 
 # ---------- PIEZA 2: TRADUCIR (NLLB u opus-mt + glosario) ----------
@@ -94,7 +97,8 @@ def cargar_opus():
 
 
 if config.MOTOR == "opus":
-    cargar_opus()
+    if not config.DOS_PASOS:
+        cargar_opus()
 else:
     cargar_nllb()   # con "qwen" también: es su respaldo si Ollama falla
 
@@ -264,8 +268,11 @@ def preguntar_a_ollama(mensajes, temperatura=0):
     return re.sub(r"^\(?m[aá]ximo \d+ palabras\)?:?\s*", "", espanol, flags=re.IGNORECASE)
 
 
-def traducir(texto_japones, segundos=None):
-    """segundos = lo que dura la frase en japonés, para que Qwen no traduzca de más."""
+def traducir(texto_japones, segundos=None, origen="ja", destino="es"):
+    """segundos = lo que dura la frase en japonés, para que Qwen no traduzca de más.
+    Las demás direcciones (es → ja, es → en, en → es, ja → en) están en idiomas.py."""
+    if (origen, destino) != ("ja", "es"):
+        return idiomas.traducir(texto_japones, origen, destino)
     limpio = texto_japones.strip()
     glosario.escuchar(limpio)   # con SERIE = "auto", cambia al glosario de la serie que se oye
     # Si solo dijeron un nombre, no hace falta traducir. Sin los signos, porque SenseVoice
@@ -291,9 +298,11 @@ def traducir(texto_japones, segundos=None):
 
 def traducir_pedazo_opus(texto_japones):
     """opus-mt: unas 8 veces más rápido que NLLB en la Pi. Los nombres van como números."""
-    cargar_opus()
     marcas = []
     texto = antes_de_traducir(texto_japones, marcas)
+    if config.DOS_PASOS:    # japonés → inglés → español: mejor, pero tarda el doble (config.py)
+        return despues_de_traducir(idiomas.en_dos_pasos(texto), marcas)
+    cargar_opus()
     tokens = opus_tok.convert_ids_to_tokens(opus_tok.encode(texto))
     resultado = opus.translate_batch(
         [tokens],

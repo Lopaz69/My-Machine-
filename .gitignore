@@ -8,11 +8,15 @@ __pycache__/
 nllb-600m/
 nllb-1.3b/
 opus-*/
+fugumt-*/
 sherpa-onnx-*/
 
 # Audio: capítulos grabados (tienen derechos de autor) y voces generadas
 grabaciones/
+episodios/
 *.wav
+# Doblajes que guarda episodio.py: las voces de un capítulo
+*.npz
 
 # Registros de las pruebas: traen diálogos de los capítulos y rutas de la Mac
 registros/

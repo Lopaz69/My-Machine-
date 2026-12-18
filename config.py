@@ -10,6 +10,16 @@ EN_MAC = sys.platform == "darwin"
 EN_WINDOWS = sys.platform == "win32"
 CARPETA = os.path.dirname(os.path.abspath(__file__))
 
+# Ajustes de las librerías. Tienen que ir ANTES de importar ctranslate2 y transformers: por eso
+# todos los archivos importan config primero.
+# En la Pi, los hilos de CTranslate2 (OpenMP) se quedan "dando vueltas" esperando trabajo y le
+# quitan núcleos a los demás modelos: con PASSIVE, opus-mt bajó de 1.35 a 0.65 s por frase
+# (medido el 2026-12-15).
+if not EN_MAC and not EN_WINDOWS:
+    os.environ.setdefault("OMP_WAIT_POLICY", "PASSIVE")
+# Quita el aviso "PyTorch was not found" al empezar: no hace falta PyTorch y parecía un error
+os.environ.setdefault("TRANSFORMERS_NO_ADVISORY_WARNINGS", "1")
+
 if EN_MAC:
     # Crunchyroll sale por BlackHole y de ahí lo escuchamos
     ENTRADAS = ["BlackHole"]
@@ -36,9 +46,11 @@ elif EN_WINDOWS:
 else:
     # Raspberry Pi: el audio de la tele entra por un adaptador de audio USB (entrada de línea/mic)
     ENTRADAS = ["USB"]
-    # La voz en español: por el adaptador USB (a una bocina); si no hay, por el conector de
-    # 3.5 mm de la Pi 4 ("bcm2835 Headphones"; la Pi 5 no lo tiene) o por HDMI a la tele
-    SALIDAS = ["USB", "Headphones", "hdmi"]
+    # La voz en español: SIEMPRE por el conector de 3.5 mm (auxiliar) de la Pi 4 ("bcm2835
+    # Headphones") a una bocina. Antes buscaba primero un adaptador USB, y al conectar el de la
+    # entrada la voz se iba por él (lo pidió el equipo, 2026-12-16). HDMI solo si no hay
+    # conector de 3.5 mm (la Pi 5 no lo tiene).
+    SALIDAS = ["Headphones", "hdmi"]
     EVITAR_SALIDAS = []
     # Traductor: opus-mt. Medido en la Pi 4 de 4 GB (2026-12-15, 27 frases): opus-mt 0.7-0.9 s
     # por frase, NLLB 600M 5.4-7.5 s y NLLB 1.3B 10-13 s: solo opus-mt alcanza para doblar en
@@ -60,6 +72,12 @@ NLLB_BEAM = 2
 # OPUS_BEAM: lo mismo que NLLB_BEAM; en la Pi 4, beam 2 = 0.94 s y beam 1 = 0.72 s por frase
 CARPETA_OPUS = "opus-ja-es"
 OPUS_BEAM = 2
+# DOS_PASOS: con MOTOR = "opus", traducir japonés → inglés → español (fugumt-ja-en + opus-en-es)
+# en vez de directo. Medido en la Mac (2026-12-17): conserva 62 de 64 nombres y términos (directo
+# 52) y se come menos frases; con las 81 frases de frases_prueba se parece un poco más a la
+# traducción correcta (39.1 contra 37.6). Pero tarda el doble, así que en vivo (8_personajes.py)
+# va apagado. episodio.py lo prende solo, porque ahí el traductor va adelante de la imagen.
+DOS_PASOS = False
 # REVISAR_CADA: mientras alguien habla, cada cuántos segundos de audio se vuelve a reconocer la
 # frase para cortarla si ya solo suena música (🎵 en 8_personajes.py). En la Pi cada vez tarda
 # ~0.8 s y hacerlo cada 0.5 s atrasaba el doblaje hasta 16 s; solo ayudó en 4 de 153 frases
@@ -85,6 +103,12 @@ if not EN_MAC and not EN_WINDOWS:
         VOCES[VOCES.index("es_AR-daniela-high")] = "es_ES-sharvard-medium:F"
     else:
         VOCES.remove("es_AR-daniela-high")
+
+# Voces para los otros idiomas (idiomas.py). La japonesa trae dos: ":female" y ":male", y
+# necesita la librería pyopenjtalk-plus (requirements.txt). Su licencia (CC BY-NC-SA 4.0) es
+# solo para uso no comercial.
+VOZ_JAPONES = "ja_JP-hi_fi_captain-medium:female"
+VOZ_INGLES = "en_US-lessac-medium"
 
 # Cambia groserías e insultos por palabras suaves después de traducir (modo_ninos.py)
 MODO_NINOS = True
