@@ -76,7 +76,7 @@ print('   numpy', numpy.__version__, '| sherpa-onnx', sherpa_onnx.__version__,
 "
 
 if [ "$FALTAN" -eq 1 ]; then
-    echo "⚠️  Instalado, pero faltan modelos: descomprime aquí modelos_traductoranime.zip (unzip modelos_traductoranime.zip)."
+    echo "⚠️  Instalado, pero faltan modelos: bájalos del Release del repositorio y descomprímelos aquí (README, sección Modelos)."
     exit 1
 fi
 echo "✅ Listo. Para medir la velocidad de cada pieza:  .venv/bin/python 15_medir_piezas.py"

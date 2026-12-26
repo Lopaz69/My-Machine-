@@ -40,7 +40,8 @@ el equipo, sin internet ni pagos.
 | `modo_ninos.py` | Filtro de groserías (dos niveles, ver `config.INSULTOS_LEVES`) |
 | `instalar_pi.sh` | Instala todo en la Raspberry Pi (`--arrancar-solo` = arranque automático) |
 | `instalar_windows.bat` | Instala todo en Windows, para pruebas |
-| `empaquetar_modelos.sh` | Junta los modelos en un .zip para copiarlos a la Pi o a otra computadora |
+| `empaquetar_modelos.sh` | Junta los modelos en 3 .zip para publicarlos en un Release o copiarlos por USB |
+| `LICENCIAS_MODELOS.md` | Autor y licencia de cada modelo |
 | `boton.py` | Botón de pausa y LED en la Pi (GPIO17 y GPIO27); Enter en la terminal en Mac o Windows |
 | `grabar.py` | Graba un capítulo para probar siempre con el mismo audio |
 | `14_comparar_traductor.py` | Compara traductores con frases reales (`frases_prueba/`) |
@@ -49,10 +50,29 @@ el equipo, sin internet ni pagos.
 
 ## Modelos (no vienen en el repositorio)
 
-Pesan varios GB, así que se copian aparte. En la Mac, `bash empaquetar_modelos.sh` junta solo
-los necesarios en `modelos_traductoranime.zip` (unos 3 GB). Ese archivo se pasa por USB o por un
-link **privado** y se descomprime **dentro** de la carpeta del proyecto (en la Pi:
-`unzip modelos_traductoranime.zip`). Lo que lleva:
+Pesan varios GB, así que no van con el código: están en la sección **Releases** del repositorio
+(*Modelos de TraductorAnime*), en 3 paquetes. Se bajan y se descomprimen **dentro** de la carpeta
+del proyecto:
+
+| Paquete | Para qué | ¿Hace falta? |
+| --- | --- | --- |
+| `modelos_basicos.zip` | Reconocer, traducir japonés → español y las voces en español | Siempre |
+| `modelos_idiomas.zip` | La traducción en dos pasos de `episodio.py` y los otros idiomas del menú | Para episodios guardados y otros idiomas |
+| `modelos_nllb_1.3b.zip` | Traductor NLLB más grande | Solo en Windows (sin él usa NLLB 600M) |
+
+En la Pi, dentro de la carpeta del proyecto y con internet:
+
+```
+wget https://github.com/Lopaz69/My-Machine-/releases/download/modelos-v1/modelos_basicos.zip
+wget https://github.com/Lopaz69/My-Machine-/releases/download/modelos-v1/modelos_idiomas.zip
+unzip modelos_basicos.zip && unzip modelos_idiomas.zip && rm modelos_*.zip
+```
+
+En Windows: bájalos de la página de Releases y en cada uno *clic derecho → Extraer todo…* → la
+carpeta del proyecto (que no cree una subcarpeta). Los modelos son de otros autores y varios son
+solo para uso no comercial: ver `LICENCIAS_MODELOS.md`. La voz en inglés (`en_US-lessac-medium.onnx`)
+no va en los paquetes por su licencia; ahí mismo dice de dónde bajarla. Para volver a armar los
+paquetes en la Mac: `bash empaquetar_modelos.sh`. Lo que llevan:
 
 | Carpeta o archivo | Qué es | De dónde sale |
 | --- | --- | --- |
@@ -86,8 +106,9 @@ python 8_personajes.py grabaciones/<nombre>.wav     # con una grabación
 1. Instala Python 3.12 de [python.org](https://www.python.org) y marca *Add python.exe to PATH*.
 2. Instala VB-CABLE, gratis, de [vb-audio.com/Cable](https://vb-audio.com/Cable/), y reinicia.
    Es el equivalente de BlackHole: un cable de audio virtual.
-3. Descomprime `modelos_traductoranime.zip` dentro de la carpeta del proyecto (no está en
-   GitHub; ver *Modelos*).
+3. Baja `modelos_basicos.zip` (y `modelos_nllb_1.3b.zip` si quieres el traductor grande) de
+   la sección *Releases* del repositorio y descomprímelos dentro de la carpeta del proyecto (ver
+   *Modelos*).
 4. Doble clic en `instalar_windows.bat`.
 5. Manda el audio del navegador al cable: *Configuración → Sistema → Sonido → Mezclador de
    volumen*, en tu navegador elige la salida **CABLE Input**.
